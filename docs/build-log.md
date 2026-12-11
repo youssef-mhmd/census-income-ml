@@ -33,3 +33,20 @@ Decision: FastAPI plus a plain web page, with Plotly for interactive charts. No 
 Wrote `PRD.md`: the dataset and its problems, the 7 steps in order, the models and metrics, the UI pages, the tech stack, the repo layout and a work split for 3 teammates.
 
 Code is written one step at a time after this, so each step can be reviewed and understood before the next.
+
+## Milestone 1: Project setup
+
+What was added:
+
+- The folder layout from the PRD: `data/raw`, `data/processed`, `src`, `app/static`, `models`, `docs`, `tests`, `scripts`.
+- `requirements.txt` with the libraries and the oldest versions known to work.
+- `.gitignore`, so files the app rebuilds on every run (the cleaned CSV and the trained models) are not committed.
+- `src/config.py`: file paths and column names in one place, so every step uses the same names.
+- `scripts/download_data.py`: downloads the 3 raw files from UCI into `data/raw/`, unchanged.
+- `tests/make_sample_data.py`: makes a small set of random, made-up rows in the exact format of the real files, with the same problems. It is used only by the tests, so they can run without internet. It is never used as the project's data.
+- `app/static/plotly.min.js`: the chart library for the browser, copied from the Plotly Python package so the demo works without internet.
+
+Choices:
+
+- Column names use underscores (`education_num`) instead of UCI's hyphens (`education-num`), so they work as Python names.
+- The raw data is downloaded by a script instead of by hand, so anyone on the team gets exactly the same files.
