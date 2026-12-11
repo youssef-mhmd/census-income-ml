@@ -50,3 +50,20 @@ Choices:
 
 - Column names use underscores (`education_num`) instead of UCI's hyphens (`education-num`), so they work as Python names.
 - The raw data is downloaded by a script instead of by hand, so anyone on the team gets exactly the same files.
+
+## Milestone 2: Step 1, load the raw data
+
+Code: `src/step1_load.py`, tests in `tests/test_step1_load.py`.
+
+How it works:
+
+1. `pd.read_csv(..., header=None, names=COLUMNS)` reads each file. The files have no header row, so we give the column names ourselves.
+2. `skiprows=1` on `adult.test` skips its first line, which is not data ("|1x3 Cross validator").
+3. A `source` column records which file each row came from. This matters because the two files write the target labels differently (`>50K` vs `>50K.`).
+4. `pd.concat` stacks the two files into one table of raw rows.
+
+What we deliberately do not do here: strip spaces, convert `?` to missing, or fix labels. Step 2 has to see the data with all its problems, so cleaning waits for Step 3.
+
+Why combine the two files: UCI split them for its own benchmark. We want to study and clean all the data together, then make our own stratified train/test split in Step 3.
+
+Tests check that both files are combined, the junk line is skipped, the problems are still there, and a missing file gives a clear error message telling you to run the download script.
