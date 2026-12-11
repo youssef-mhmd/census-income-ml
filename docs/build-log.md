@@ -1,0 +1,35 @@
+# Build log
+
+A record of how the project was built, step by step: what was done, how and why. One entry per step.
+
+## Entry 1: Choosing the dataset and the task
+
+What the course requires: an uncleaned dataset with real data quality problems (missing values, duplicates, inconsistent values).
+
+Options considered:
+
+- Titanic: very well known, but small and already cleaned in most copies. Too easy to question.
+- Kaggle datasets: many are messy, but downloading needs a Kaggle account.
+- UCI Adult (Census Income): real census data with every kind of problem the course asks for, free to download without an account, and licensed CC BY 4.0.
+
+Decision: UCI Adult. It has missing values written as `?`, extra spaces in every text value, inconsistent target labels between its two files, duplicate rows, outliers and class imbalance.
+
+Task type: binary classification (does the person earn more than $50K), because the target column has two classes.
+
+Note: the known problems listed in the PRD come from the dataset's documentation and its reputation. Step 2 must confirm each one with real counts.
+
+## Entry 2: Choosing the web UI stack
+
+Options considered:
+
+- Tkinter or PyQt: desktop apps, but limited control over the look.
+- Streamlit: quick, but every Streamlit app looks much the same.
+- FastAPI with a hand-written HTML, CSS and JavaScript page: full control over the design, and all ML code stays in Python.
+
+Decision: FastAPI plus a plain web page, with Plotly for interactive charts. No build tools, no Node.js, no database, so it runs with one command.
+
+## Entry 3: Planning
+
+Wrote `PRD.md`: the dataset and its problems, the 7 steps in order, the models and metrics, the UI pages, the tech stack, the repo layout and a work split for 3 teammates.
+
+Code is written one step at a time after this, so each step can be reviewed and understood before the next.
