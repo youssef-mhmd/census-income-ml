@@ -42,6 +42,7 @@ class CleaningParams:
     hours_high: float = 0.0
     kept_countries: list = field(default_factory=list)
     education_names: dict = field(default_factory=dict)  # education_num -> name
+    duplicates_left: int = 0  # exact duplicate records left after step 5 (should be 0)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -103,6 +104,7 @@ def clean(raw: pd.DataFrame, missing_strategy: str = "mode",
     before = len(df)
     df = df.drop_duplicates().reset_index(drop=True)
     removed = before - len(df)
+    params.duplicates_left = int(df.duplicated().sum())
     log("Removed duplicate rows",
         "Copies give some people extra weight and can leak between train and test sets.",
         removed, f"{removed:,} rows removed, {len(df):,} left.")

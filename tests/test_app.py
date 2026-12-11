@@ -34,3 +34,5 @@ def test_steps_1_to_3(client):
     assert cl["rows_after"] < cl["rows_before"]
     done = client.get("/api/status").json()["done"]
     assert done["load"] and done["explore_raw"] and done["clean"]
+    ec = client.get("/api/explore/clean").json()
+    assert ec["insights"] and "before_after" in ec["figures"]

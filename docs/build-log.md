@@ -158,3 +158,39 @@ uv run uvicorn app.main:app
 ```
 
 Open http://localhost:8000, then click through Load data, Raw data and Clean, pressing the Run button on each page.
+
+## Milestone 5: Step 4 (explore the clean data) and a UI redesign
+
+### Step 4 code
+
+Code: `src/step4_explore_clean.py`, tests in `tests/test_step4_explore_clean.py`, route `GET /api/explore/clean`.
+
+- `compare()` puts the before and after numbers side by side: rows, missing values, duplicates, target labels and columns. Duplicates are compared on full records: once `fnlwgt` and `education` are dropped, two different people can share the same answers, and that is not a duplicate. So Step 3 records how many exact duplicates were left right after removing them (always 0).
+- Charts:
+  - Missing values and duplicates, before (red) and after (green)
+  - The target after cleaning: 2 classes, as a donut chart
+  - `capital_gain` before and after the log transform
+  - `hours_per_week` before and after capping, as box plots
+  - The share of people earning more than $50K by education (in education order), age group, occupation and sex
+  - A correlation heatmap that now includes the target, plus `sex_male` and `married` as 0/1 columns
+- `insights()` writes short sentences from the numbers, for example which occupation has the highest share of people earning more than $50K. They are computed, not typed in, so they always match the data.
+
+### UI redesign
+
+Requested by the team: a better looking UI from here on.
+
+- Sidebar: the 7 steps, each with a one-line description, a number that turns into a green tick when done, a progress bar, and a light/dark switch.
+- Each page: a large title and description, with the Run button at the top right. Before a step runs, a card explains what it will do. While it runs, grey placeholder blocks show. After it runs, the button changes to "Run again".
+- Raw rows show hidden spaces as orange dots and `"?"` as red markers, so the problems are visible in the tables.
+- Step 2 shows each problem as a card with its count. Step 3 shows the cleaning report as a numbered timeline, with Before/After tabs for the rows.
+- Charts redraw with the right colors when you switch between light and dark mode.
+- No small label text above headings, as the team prefers.
+
+### How to test this milestone
+
+```
+uv sync
+uv run uvicorn app.main:app
+```
+
+Open http://localhost:8000 and run Steps 1 to 4 in order. Try the light/dark switch at the bottom of the sidebar.

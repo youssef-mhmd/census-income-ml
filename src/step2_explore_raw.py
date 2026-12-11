@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from src.charts import ACCENT, CONTRAST, NEUTRAL, style
+from src.charts import ACCENT, BEFORE as CONTRAST, DIVERGING, NEUTRAL, style
 
 NUMERIC = ["age", "fnlwgt", "education_num", "capital_gain", "capital_loss", "hours_per_week"]
 TEXT = ["workclass", "education", "marital_status", "occupation", "relationship",
@@ -177,7 +177,7 @@ def chart_top_categories(df: pd.DataFrame, col: str, top: int = 10) -> go.Figure
 def chart_correlation(df: pd.DataFrame) -> go.Figure:
     corr = df[NUMERIC].corr().round(2)
     fig = go.Figure(go.Heatmap(z=corr.values, x=corr.columns, y=corr.index, zmin=-1, zmax=1,
-                               colorscale="RdBu", text=corr.values, texttemplate="%{text}"))
+                               colorscale=DIVERGING, text=corr.values, texttemplate="%{text}"))
     return style(fig, "Correlation between numeric columns", height=460)
 
 

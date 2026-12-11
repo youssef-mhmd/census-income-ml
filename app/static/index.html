@@ -4,28 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Census Income ML</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%236e56cf'/><path d='M9 22v-5M16 22V10M23 22v-8' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/plotly.min.js"></script>
 </head>
 <body>
   <aside class="sidebar">
     <div class="brand">
-      <span class="brand-mark">CI</span>
-      <span class="brand-name">Census Income ML</span>
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 18v-4M12 18V6M18 18v-7"/></svg>
+      </span>
+      <div>
+        <div class="brand-name">Census Income ML</div>
+        <div class="brand-sub">Who earns more than $50K?</div>
+      </div>
     </div>
-    <nav id="nav"></nav>
-    <button id="theme-toggle" class="theme-toggle" type="button">Dark mode</button>
+
+    <div class="progress">
+      <div class="progress-row"><span>Progress</span><strong id="progress-text">0 of 7 steps</strong></div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width: 0%"></div></div>
+    </div>
+
+    <nav id="nav" aria-label="Project steps"></nav>
+
+    <div class="theme-switch" role="group" aria-label="Color theme">
+      <button type="button" data-theme-choice="light">Light</button>
+      <button type="button" data-theme-choice="dark">Dark</button>
+    </div>
   </aside>
 
-  <main id="main">
-    <header class="page-header">
-      <h1 id="page-title"></h1>
-      <p id="page-desc"></p>
-    </header>
-    <div id="page"></div>
+  <main>
+    <div class="container">
+      <header class="page-header">
+        <div>
+          <h1 id="page-title"></h1>
+          <p id="page-desc"></p>
+        </div>
+        <div class="header-actions" id="header-actions"></div>
+      </header>
+      <div id="page"></div>
+    </div>
   </main>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast-root"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@ from src import config
 from src.step1_load import RawDataMissing, load_raw, summarize
 from src.step2_explore_raw import explore_raw
 from src.step3_clean import clean, save_clean
+from src.step4_explore_clean import explore_clean
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -25,7 +26,8 @@ app = FastAPI(title="Census Income ML")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Results of each step, kept in memory while the server runs.
-STATE: dict = {"raw": None, "explore_raw": None, "clean": None, "report": None, "params": None}
+STATE: dict = {"raw": None, "explore_raw": None, "clean": None, "report": None, "params": None,
+                 "explore_clean": None}
 
 
 def reset_after(key: str):
@@ -59,6 +61,7 @@ def status():
             "load": STATE["raw"] is not None,
             "explore_raw": STATE["explore_raw"] is not None,
             "clean": STATE["clean"] is not None,
+            "explore_clean": STATE["explore_clean"] is not None,
         },
     }
 
@@ -107,3 +110,13 @@ def api_clean(options: CleanOptions):
         "preview_before": raw.head(5).astype(str).to_dict(orient="records"),
         "preview_after": df.head(5).round(3).astype(str).to_dict(orient="records"),
     }
+
+
+# ----- Step 4 -----
+@app.get("/api/explore/clean")
+def api_explore_clean():
+    clean_df = require("clean", "Clean")
+    result = explore_clean(STATE["raw"], clean_df, STATE["params"])
+    STATE["explore_clean"] = True
+    return {"comparison": result["comparison"], "insights": result["insights"],
+            "figures": figures_json(result["figures"])}

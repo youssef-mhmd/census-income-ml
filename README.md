@@ -38,8 +38,8 @@ The tests use a small set of made-up rows in the same format as the real files, 
 | 1. Load the raw data | `src/step1_load.py` | Done |
 | 2. Explore the raw data | `src/step2_explore_raw.py` | Done |
 | 3. Clean and preprocess | `src/step3_clean.py` | Done |
-| 4. Explore the clean data | | Next |
-| 5. Train the models | | |
+| 4. Explore the clean data | `src/step4_explore_clean.py` | Done |
+| 5. Train the models | | Next |
 | 6. Evaluate the results | | |
 | 7. Predict | | |
 
