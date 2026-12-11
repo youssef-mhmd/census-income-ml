@@ -194,3 +194,72 @@ uv run uvicorn app.main:app
 ```
 
 Open http://localhost:8000 and run Steps 1 to 4 in order. Try the light/dark switch at the bottom of the sidebar.
+
+## Change: build the rest in one go
+
+Requested by the team: skip the in-between checkpoints and show the finished product. Steps 5, 6 and 7 were built together, at the same design standard as the redesign.
+
+## Milestone 6: Step 5 (train the models)
+
+Code: `src/step5_train.py`, tests in `tests/test_step5_train.py`, route `POST /api/train`.
+
+- `train_models()` splits the clean data 80/20 with `split_data()` from Step 3. The split is stratified, so both parts keep the same share of people earning more than $50K. The test part is not touched again until Step 6.
+- Each model is a scikit-learn `Pipeline`: `build_preprocessor()` from Step 3 (StandardScaler for numbers, OneHotEncoder for text) followed by the model. Fitting the pipeline fits the scaler and encoder on the training rows only, so nothing about the test rows leaks in.
+- Two models:
+  - Logistic Regression: a simple, fast baseline with one weight per feature, so we can explain each prediction.
+  - Random Forest: 100 decision trees that vote. It can learn non-linear patterns and interactions.
+- Both use `class_weight="balanced"`. Only about 1 in 4 people earn more than $50K, and without it the models lean towards always predicting "<=50K".
+- Tuning: `GridSearchCV` with 5-fold cross-validation, scored by F1. The training rows are split into 5 parts; for every setting, the model trains on 4 parts and is scored on the fifth, 5 times, and the setting with the best average F1 is refitted on all training rows.
+  - Logistic Regression: its regularisation strength (how much the weights are held back). scikit-learn 1.10 renamed `C` to `alpha = 1/C`; the code uses whichever the installed version has.
+  - Random Forest: `max_depth` (10, 16 or 24) and `min_samples_leaf` (2 or 5). Smaller trees train faster and overfit less.
+- Quick mode skips the grid search and fits each model once with default settings.
+- `save_models()` writes `models/logreg.joblib` and `models/rf.joblib`. Each file holds the pipeline and the cleaning settings from Step 3, so a prediction can be made later without re-running the steps.
+- Charts: the cross-validation F1 of every setting tried, and train F1 vs cross-validation F1 for the kept setting (a big gap means overfitting).
+
+A change made while testing: the first grid used 200 trees and allowed unlimited depth. On a made-up dataset as large as the real one it took about 6 minutes on a 4-core machine. With 100 trees and limited depth it took about 2 minutes, and Quick mode a few seconds.
+
+## Milestone 7: Step 6 (evaluate and discuss)
+
+Code: `src/step6_evaluate.py`, tests in `tests/test_step6_evaluate.py`, route `GET /api/evaluate`.
+
+- Every number comes from the test rows, which no model saw while training or tuning.
+- A baseline that always predicts the most common class ("<=50K"). It gets high accuracy but finds no one who earns more, which is why accuracy alone is misleading here.
+- Metrics: accuracy, precision, recall, F1 and ROC-AUC, with a 0.5 threshold on the predicted probability.
+- Charts: the scores of both models and the baseline, the ROC curves, a confusion matrix for each model, precision and recall at every threshold, Random Forest feature importance, Logistic Regression's strongest weights each way, and results by sex and race.
+- Results by group: for each sex and race group with at least 30 people in the test set, the real and predicted share of people earning more than $50K, and the recall. This is a fairness check.
+- `discuss()` writes the discussion from the numbers: the best model and why, the comparison with the baseline and between the models, the kinds of mistakes, overfitting (train F1 vs test F1), the most important features, the results by group, and the limitations.
+- `write_results_md()` writes the same results to `docs/results.md`. `scripts/run_all.py` runs Steps 1 to 6 without the UI and calls it.
+
+## Milestone 8: Step 7 (the full web UI and the Predict page)
+
+Code: `src/step7_predict.py`, tests in `tests/test_step7_predict.py`, routes `GET /api/predict/options`, `GET /api/predict/example` and `POST /api/predict`.
+
+- The UI now has all 7 pages, and the sidebar progress counts 7 of 7 once each has run.
+- Train page: choose the models and Tuned or Quick at the top right. It shows the split, a card per model (settings kept, cross-validation F1, time, saved file), the training pipeline as a numbered list, and the tuning charts.
+- Results page: the best model's scores at the top, the discussion, a scores table with the best model highlighted, and the charts from Step 6.
+- Predict page:
+  - A form with one field per feature, in everyday units (dollars, hours, the education name). Every field starts at the most common value. Numbers are checked against their allowed range.
+  - `to_model_record()` turns the education name into `education_num`, then `prepare_input()` from Step 3 applies exactly the same cleaning the training data got: hours capped, log(1 + x) on capital amounts, rare countries to "Other". The page shows the cleaned row the model receives.
+  - Each model gives a probability of earning more than $50K, shown as a percentage and a bar with the 0.5 threshold marked.
+  - For Logistic Regression, the reasons: each feature's contribution is its weight times its scaled value, and the largest ones each way are listed.
+  - "Fill with a real person" picks someone from the test set, fills the form and shows whether each model got their real income right.
+- Re-running an earlier step clears everything after it, including the trained models, so the pages never show stale results.
+- Checked in a test browser: all 7 pages run, 27 charts draw, the Predict form, the real-person button and the age check work, and re-running Step 1 locks the later pages again. No errors.
+
+### Questions you may get
+
+- Why two models? One simple and explainable, one more flexible. Comparing them shows whether the extra complexity pays off.
+- Why F1 and not accuracy? The classes are imbalanced, so a model that always says "<=50K" is about 76% accurate and useless.
+- What is cross-validation for? To pick settings without touching the test set. Scoring each setting on 5 different held-out parts gives a more reliable average than one split.
+- What does `class_weight="balanced"` do? It makes mistakes on the smaller ">50K" group cost more, so the model does not ignore it. The price is more false alarms (lower precision).
+- How is a new person prepared? With the same cleaning settings learned in Step 3, then the same fitted scaler and encoder inside the pipeline.
+
+### How to test this milestone
+
+```
+git pull
+uv sync
+uv run uvicorn app.main:app
+```
+
+Open http://localhost:8000 and run all 7 steps in order. On the Train page, Quick mode is fastest for a first try; Tuned takes a minute or two. To fill in `docs/results.md` with the real numbers, run `uv run python scripts/run_all.py`.

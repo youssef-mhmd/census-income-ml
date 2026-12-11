@@ -208,9 +208,38 @@ const PAGES = [
     run: () => api("/api/explore/clean"),
     render: renderExploreClean,
   },
-  { id: "train", num: 5, title: "Train the models", sub: "Coming in the next milestone", needs: "clean" },
-  { id: "results", num: 6, title: "Evaluate the results", sub: "Coming in the next milestone", needs: "train" },
-  { id: "predict", num: 7, title: "Predict", sub: "Coming in the next milestone", needs: "train" },
+  {
+    id: "train", num: 5, title: "Train the models", sub: "Logistic Regression and Random Forest", needs: "clean",
+    desc: "Step 5. Split the clean data 80/20, then train two models inside a pipeline that scales and encodes the data.",
+    intro: { icon: "brain", heading: "What this step does", points: [
+      "Keeps 20% of the people aside as a test set that no model sees until Step 6.",
+      "Trains Logistic Regression, a simple and explainable baseline, and Random Forest, which can learn more complex patterns.",
+      "Tries several settings for each model with 5-fold cross-validation and keeps the best one.",
+      "Tuning takes a minute or two on the full data. Quick mode skips it."] },
+    controls: trainControls,
+    run: async () => {
+      const result = await api("/api/train", { method: "POST", body: trainOptions() });
+      predictState = { options: null, form: null, result: null, actual: null };  // new models
+      return result;
+    },
+    render: renderTrain,
+  },
+  {
+    id: "results", num: 6, title: "Evaluate the results", sub: "Scores, errors and discussion", needs: "train", doneKey: "evaluate",
+    desc: "Step 6. Score both models on the test set, compare them with a simple baseline and discuss what the results mean.",
+    intro: { icon: "target", heading: "What this step does", points: [
+      "Scores each model on people it has never seen: accuracy, precision, recall, F1 and ROC-AUC.",
+      "Compares them with a baseline that always guesses \"<=50K\".",
+      "Shows where the models go wrong, what they learned and whether they work equally well for each group.",
+      "Writes up a discussion of the results."] },
+    run: () => api("/api/evaluate"),
+    render: renderResults,
+  },
+  {
+    id: "predict", num: 7, title: "Predict", sub: "Try the models on one person", needs: "train",
+    desc: "Step 7. Describe a person and see what each trained model predicts, and why.",
+    custom: renderPredict,
+  },
 ];
 
 let status = { done: {} };
@@ -301,8 +330,269 @@ function renderExploreClean(r, out) {
       el("div", { class: "grid-2" }, chartCard(f.correlation, "span-2"))));
 }
 
+// ---------- Step 5 ----------
+const MODEL_INFO = {
+  logreg: { name: "Logistic Regression", color: "#3E63DD" },
+  rf: { name: "Random Forest", color: "#12A594" },
+};
+const trainChoice = { models: ["logreg", "rf"], tune: true };
+
+function trainOptions() { return { models: [...trainChoice.models], tune: trainChoice.tune }; }
+
+function trainControls() {
+  const toggles = el("div", { class: "toggles", role: "group", "aria-label": "Models" });
+  for (const [key, info] of Object.entries(MODEL_INFO)) {
+    const box = el("input", { type: "checkbox", value: key });
+    box.checked = trainChoice.models.includes(key);
+    box.addEventListener("change", () => {
+      trainChoice.models = Object.keys(MODEL_INFO).filter((k) =>
+        toggles.querySelector(`input[value="${k}"]`).checked);
+    });
+    toggles.append(el("label", { class: "toggle" }, box, el("span", { class: "dot", style: `background:${info.color}` }), info.name));
+  }
+  const mode = el("div", { class: "segmented", role: "group", "aria-label": "Tuning" });
+  const setMode = (tune) => {
+    trainChoice.tune = tune;
+    mode.querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b.dataset.tune === "1") === tune));
+  };
+  mode.append(
+    el("button", { type: "button", "data-tune": "1", onclick: () => setMode(true) }, "Tuned"),
+    el("button", { type: "button", "data-tune": "0", onclick: () => setMode(false) }, "Quick"));
+  setMode(trainChoice.tune);
+  return el("div", { class: "controls" }, toggles, mode);
+}
+
+function renderTrain(r, out) {
+  const s = r.split;
+  const steps = [
+    ["Split the data 80/20", `${fmt(s.train_rows)} people to learn from and ${fmt(s.test_rows)} kept aside for Step 6. The split is stratified, so both parts have the same share of people earning more than $50K.`],
+    ["Scale the numbers", "StandardScaler gives every numeric column a mean of 0 and a spread of 1, so age and capital gain are on the same scale."],
+    ["One-hot encode the text", `OneHotEncoder turns each text value into its own 0/1 column, giving ${r.summary[0].features_after_encoding} columns in total.`],
+    ["Fit each model", "Both models use balanced class weights, so the smaller \">50K\" group counts as much as the larger one."],
+    s.tuned
+      ? ["Tune with cross-validation", `GridSearchCV splits the training data into ${s.folds} parts, trains on 4 and scores F1 on the fifth, 5 times for every setting, and keeps the setting with the best average.`]
+      : ["Tuning skipped", "Quick mode fits each model once with sensible default settings."],
+  ];
+  out.append(
+    el("div", { class: "stats fade-in" },
+      stat("Training rows", fmt(s.train_rows), "80% of the clean data"),
+      stat("Test rows", fmt(s.test_rows), "kept aside until Step 6"),
+      stat("Earn more than $50K", pct(s.train_positive_share), "the same share in both parts"),
+      stat("Models trained", r.summary.length, s.tuned ? chip("tuned", "good") : chip("quick mode", "info"))),
+    section("Models trained", "Each model is saved with the cleaning settings, so it can predict on new people later.",
+      el("div", { class: "model-grid" }, r.summary.map((m) =>
+        el("div", { class: "card model-card" },
+          el("div", { class: "model-head" },
+            el("span", { class: "dot", style: `background:${MODEL_INFO[m.key].color}` }),
+            el("h3", {}, m.name),
+            chip(`${m.seconds}s`, "info")),
+          el("p", { class: "card-sub" }, m.why),
+          el("dl", { class: "kv" },
+            el("dt", {}, "Settings kept"), el("dd", {}, m.settings),
+            el("dt", {}, "Mean F1 in cross-validation"), el("dd", {}, m.cv_f1 === null ? "not tuned" : `${m.cv_f1.toFixed(3)} ± ${m.cv_f1_std.toFixed(3)}`),
+            el("dt", {}, "Settings tried"), el("dd", {}, String(m.combinations)),
+            el("dt", {}, "Saved to"), el("dd", {}, el("code", {}, `models/${m.key}.joblib`))))))),
+    section("How the training works", "The same pipeline is used for both models. Every part of it is fitted on the training rows only.",
+      el("div", { class: "card" }, el("ol", { class: "timeline" }, steps.map(([title, text], i) =>
+        el("li", {}, el("span", { class: "t-num" }, i + 1), el("div", {}, el("h3", {}, title), el("p", {}, text))))))),
+    r.figures.cv_results
+      ? section("Tuning results", "The F1 score of every setting tried. The thin line on each bar shows how much it varied between the 5 parts.",
+          chartCard(r.figures.cv_results),
+          el("div", { class: "grid-2" }, chartCard(r.figures.overfit), el("div", { class: "card explain" },
+            el("h3", { class: "card-title" }, "Reading this chart"),
+            el("p", {}, "The light bar is the score on the data the model trained on, and the dark bar is the score on the part it did not see."),
+            el("p", {}, "When the light bar is much higher, the model has memorised the training data instead of learning patterns that carry over to new people. This is called overfitting."))))
+      : null);
+}
+
+// ---------- Step 6 ----------
+const METRIC_LABELS = [["accuracy", "Accuracy"], ["precision", "Precision"], ["recall", "Recall"], ["f1", "F1"], ["roc_auc", "ROC-AUC"]];
+
+function metricsTable(r) {
+  const rows = [r.baseline, ...r.results];
+  return el("div", { class: "table-wrap plain" }, el("table", {},
+    el("thead", {}, el("tr", {}, el("th", {}, "Model"), METRIC_LABELS.map(([, l]) => el("th", {}, l)))),
+    el("tbody", {}, rows.map((row) => el("tr", { class: row.key === r.best ? "best" : null },
+      el("td", {}, row.key === "baseline" ? el("span", { class: "muted" }, row.name) : row.name, row.key === r.best ? chip("best", "good") : null),
+      METRIC_LABELS.map(([k]) => el("td", { class: "num" }, row[k].toFixed(3))))))));
+}
+
+function renderResults(r, out) {
+  const best = r.results.find((x) => x.key === r.best);
+  const f = r.figures;
+  const groupRows = r.groups.map((g) => ({
+    Group: `${g.column}: ${g.group}`, People: fmt(g.people), "Actually >50K": pct(g.actual_share),
+    "Predicted >50K": pct(g.predicted_share), Recall: pct(g.recall), Precision: pct(g.precision),
+  }));
+  out.append(
+    el("div", { class: "stats fade-in" },
+      stat("Best model", best.name, chip(`F1 ${best.f1.toFixed(3)}`, "good")),
+      stat("Accuracy", pct(best.accuracy), `the baseline gets ${pct(r.baseline.accuracy)}`),
+      stat("Recall", pct(best.recall), "of the people earning >$50K are found"),
+      stat("Precision", pct(best.precision), "of its >$50K predictions are right"),
+      stat("ROC-AUC", best.roc_auc.toFixed(3), "0.5 is a coin flip, 1 is perfect")),
+    section("Discussion", `What the results mean, worked out from the numbers on ${fmt(r.test_rows)} people the models never saw.`,
+      el("div", { class: "card" }, el("ul", { class: "insights" },
+        r.discussion.map((t) => el("li", {}, icon("sparkle"), el("span", {}, t)))))),
+    section("Scores on the test set", "Accuracy alone is misleading here, because always guessing \"<=50K\" is right most of the time. F1 balances precision and recall.",
+      el("div", { class: "card" }, metricsTable(r)),
+      el("div", { class: "grid-2" }, chartCard(f.metrics), chartCard(f.roc))),
+    section("Where the models go wrong", "Rows are the real answer and columns are the prediction. The top right box counts false alarms and the bottom left box counts the people the model missed.",
+      el("div", { class: "grid-2" }, ...Object.keys(r.confusion).map((k) => chartCard(f[`cm_${k}`])))),
+    section("Choosing the threshold", "The model gives a probability, and 0.5 turns it into a yes or no. A higher threshold means fewer false alarms but more people missed.",
+      chartCard(f.threshold)),
+    (f.importance || f.coefficients)
+      ? section("What the models learned", "The features each model relies on most.",
+          el("div", { class: "grid-2" }, f.importance ? chartCard(f.importance) : null, f.coefficients ? chartCard(f.coefficients) : null))
+      : null,
+    section("Does it work equally well for every group?", `How ${r.best_name} does for each sex and race group with at least 30 people in the test set.`,
+      chartCard(f.groups),
+      el("div", { class: "card" }, table(groupRows))));
+}
+
+// ---------- Step 7 ----------
+let predictState = { options: null, form: null, result: null, actual: null };
+
+async function renderPredict(out) {
+  const actions = $("#header-actions");
+  const exampleBtn = el("button", { class: "btn secondary", type: "button" }, icon("sparkle"), "Fill with a real person");
+  actions.replaceChildren(exampleBtn);
+  out.append(el("div", { class: "skeleton tall" }));
+  try {
+    if (!predictState.options) predictState.options = await api("/api/predict/options");
+  } catch (err) {
+    out.replaceChildren();
+    toast(err.message);
+    return;
+  }
+  const opts = predictState.options;
+  if (!predictState.form) predictState.form = Object.fromEntries(opts.fields.map((f) => [f.name, f.default]));
+
+  const form = el("form", { class: "form-grid", novalidate: true });
+  const inputs = {};
+  for (const f of opts.fields) {
+    const id = `f-${f.name}`;
+    let input;
+    if (f.type === "select") {
+      input = el("select", { id, name: f.name }, f.choices.map((c) => el("option", { value: c }, c)));
+    } else {
+      input = el("input", { id, name: f.name, type: "number", min: f.min, max: f.max, step: f.step, required: true });
+    }
+    input.value = predictState.form[f.name];
+    input.addEventListener("input", () => {
+      predictState.form[f.name] = input.value;
+      predictState.actual = null;
+    });
+    inputs[f.name] = input;
+    form.append(el("div", { class: "field" },
+      el("label", { for: id }, f.label),
+      input,
+      f.type === "number" ? el("span", { class: "hint" }, `${fmt(f.min)} to ${fmt(f.max)}`) : null));
+  }
+
+  const resultBox = el("div", { class: "result-col" });
+  const preparedBox = el("div");
+  const predictBtn = el("button", { class: "btn", type: "submit" }, icon("play"), "Predict");
+  const resetBtn = el("button", { class: "btn secondary", type: "button" }, icon("refresh"), "Reset");
+  form.append(el("div", { class: "form-actions" }, predictBtn, resetBtn));
+
+  const fill = (values) => {
+    for (const [k, v] of Object.entries(values)) {
+      if (inputs[k]) inputs[k].value = v;
+      predictState.form[k] = v;
+    }
+  };
+
+  const showResult = () => {
+    const res = predictState.result;
+    if (!res) {
+      resultBox.replaceChildren(el("div", { class: "card result-empty" },
+        el("div", { class: "intro-art small" }, icon("target")),
+        el("h3", {}, "No prediction yet"),
+        el("p", {}, "Describe a person on the left and press Predict, or fill the form with a real person from the test set.")));
+      preparedBox.replaceChildren();
+      return;
+    }
+    const actual = predictState.actual;
+    resultBox.replaceChildren(
+      actual ? el("div", { class: "card actual" }, el("span", {}, "This is a real person from the test set. Their real income is"), chip(actual === ">50K" ? "more than $50K" : "$50K or less", "info")) : null,
+      ...res.predictions.map((p) => {
+        const high = p.label === ">50K";
+        const right = actual ? p.label === actual : null;
+        return el("div", { class: "card result-card fade-in" },
+          el("div", { class: "model-head" },
+            el("span", { class: "dot", style: `background:${MODEL_INFO[p.key].color}` }),
+            el("h3", {}, p.name),
+            right === null ? null : chip(right ? "correct" : "wrong", right ? "good" : "bad")),
+          el("div", { class: "prob" }, pct(p.probability, 0)),
+          el("div", { class: "prob-label" }, "chance of earning more than $50K"),
+          el("div", { class: "meter", role: "img", "aria-label": `${pct(p.probability, 0)}` },
+            el("div", { class: "meter-fill", style: `width:${(p.probability * 100).toFixed(1)}%;background:${MODEL_INFO[p.key].color}` }),
+            el("div", { class: "meter-mark", title: "0.5 threshold" })),
+          el("div", { class: "verdict" }, "Prediction: ", chip(high ? "more than $50K" : "$50K or less", high ? "good" : "info")),
+          p.reasons && p.reasons.length
+            ? el("div", { class: "reasons" },
+                el("h4", {}, "What moved this prediction"),
+                el("ul", {}, p.reasons.map((x) => el("li", {},
+                  el("span", { class: `arrow ${x.direction}` }, x.direction === "up" ? "▲" : "▼"),
+                  el("span", { class: "reason-text" }, x.feature),
+                  el("span", { class: "reason-effect" }, `${x.effect > 0 ? "+" : "−"}${Math.abs(x.effect).toFixed(2)}`)))))
+            : null);
+      }));
+    const prepared = res.prepared;
+    preparedBox.replaceChildren(section("What the model receives",
+      "The form values after the same cleaning as Step 3: education becomes a number, hours are capped, capital amounts go through log(1 + x) and rare countries become \"Other\".",
+      el("div", { class: "card" }, table([prepared]))));
+  };
+
+  const doPredict = async () => {
+    predictBtn.disabled = true;
+    predictBtn.replaceChildren(el("span", { class: "spinner" }), "Predicting...");
+    try {
+      predictState.result = await api("/api/predict", { method: "POST", body: { record: { ...predictState.form } } });
+      await refreshStatus();
+      showResult();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      predictBtn.disabled = false;
+      predictBtn.replaceChildren(icon("play"), "Predict");
+    }
+  };
+
+  form.addEventListener("submit", (e) => { e.preventDefault(); doPredict(); });
+  resetBtn.addEventListener("click", () => {
+    fill(Object.fromEntries(opts.fields.map((f) => [f.name, f.default])));
+    predictState.result = null;
+    predictState.actual = null;
+    showResult();
+  });
+  exampleBtn.addEventListener("click", async () => {
+    try {
+      const ex = await api("/api/predict/example");
+      fill(ex.form);
+      predictState.actual = ex.actual;
+      await doPredict();
+      predictState.actual = ex.actual;
+      showResult();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+
+  showResult();
+  out.replaceChildren(
+    el("div", { class: "predict-layout fade-in" },
+      el("div", { class: "card" },
+        el("h2", { class: "card-title" }, "About the person"),
+        el("p", { class: "card-sub" }, "Change any value, then press Predict. Every field starts at the most common value in the data."),
+        form),
+      resultBox),
+    preparedBox);
+}
+
 // ---------- page shell ----------
-function isBuilt(p) { return typeof p.run === "function"; }
+function isBuilt(p) { return typeof p.run === "function" || typeof p.custom === "function"; }
 function isUnlocked(p) { return isBuilt(p) && (!p.needs || status.done[p.needs]); }
 function isDone(p) { return Boolean(status.done[p.doneKey || p.id]); }
 
@@ -346,6 +636,15 @@ function renderPage() {
   const out = el("div");
   page.replaceChildren();
 
+  if (p.custom) {
+    $("#header-actions").replaceChildren();
+    page.append(out);
+    p.custom(out);
+    renderNav();
+    window.scrollTo({ top: 0 });
+    return;
+  }
+
   if (p.id === "load" && !status.raw_files_present) {
     page.append(el("div", { class: "notice" }, icon("alert"), el("div", {},
       el("strong", {}, "The raw data files are not downloaded yet. "),
@@ -387,6 +686,7 @@ async function refreshStatus() {
   status = await api("/api/status");
   // A step that was re-run clears the results of later steps on the server.
   for (const p of PAGES) if (cache[p.id] && !isDone(p)) delete cache[p.id];
+  if (!status.done.train) predictState = { options: null, form: null, result: null, actual: null };
   renderNav();
 }
 

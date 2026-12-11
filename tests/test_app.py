@@ -36,3 +36,31 @@ def test_steps_1_to_3(client):
     assert done["load"] and done["explore_raw"] and done["clean"]
     ec = client.get("/api/explore/clean").json()
     assert ec["insights"] and "before_after" in ec["figures"]
+
+
+def test_steps_5_to_7(client):
+    # runs after test_steps_1_to_3, so the data is already clean
+    assert client.get("/api/evaluate").status_code == 409
+    bad = client.post("/api/train", json={"models": ["svm"], "tune": False})
+    assert bad.status_code == 400
+    tr = client.post("/api/train", json={"models": ["logreg", "rf"], "tune": False}).json()
+    assert tr["split"]["test_rows"] > 0 and len(tr["summary"]) == 2
+    assert tr["saved"] == ["models/logreg.joblib", "models/rf.joblib"]
+    ev = client.get("/api/evaluate").json()
+    assert ev["best"] in {"logreg", "rf"} and "roc" in ev["figures"]
+    opts = client.get("/api/predict/options").json()
+    form = {f["name"]: f["default"] for f in opts["fields"]}
+    pr = client.post("/api/predict", json={"record": form}).json()
+    assert len(pr["predictions"]) == 2
+    assert client.post("/api/predict", json={"record": {**form, "age": -1}}).status_code == 400
+    ex = client.get("/api/predict/example").json()
+    assert ex["actual"] in {"<=50K", ">50K"}
+    done = client.get("/api/status").json()["done"]
+    assert done["train"] and done["evaluate"] and done["predict"]
+
+
+def test_cleaning_again_resets_training(client):
+    client.post("/api/clean", json={"missing_strategy": "drop"})
+    done = client.get("/api/status").json()["done"]
+    assert done["clean"] and not done["train"] and not done["evaluate"]
+    assert client.get("/api/predict/options").status_code == 409

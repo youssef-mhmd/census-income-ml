@@ -141,9 +141,9 @@ Two models, trained on the same split:
 - Logistic Regression: the simple baseline, easy to explain, and its coefficients show which features push the prediction up or down.
 - Random Forest: the main model, which handles non-linear patterns and mixed features well.
 
-Both use `class_weight="balanced"` to deal with the class imbalance. Random Forest gets a small grid search with 5-fold cross validation over `n_estimators`, `max_depth` and `min_samples_leaf`.
+Both use `class_weight="balanced"` to deal with the class imbalance. Each model gets a small grid search with 5-fold cross validation, scored by F1: Logistic Regression over its regularisation strength, Random Forest (100 trees) over `max_depth` and `min_samples_leaf`. A Quick mode skips the search and uses default settings.
 
-The trained model is saved to `models/` so the UI can load it without retraining.
+The trained models are saved to `models/` together with the cleaning settings, so a prediction can be made without retraining.
 
 Be able to explain: why two models, what class_weight does, and what cross validation is for.
 
@@ -165,7 +165,7 @@ Comparison points:
 - Discuss the errors: which kind of mistake (false positive or false negative) the model makes more, and what that means.
 - Note fairness limits: the data includes `sex` and `race`, so the discussion should say where the model's results differ between groups.
 
-Output: a metrics table, the charts, and a short written discussion in `docs/results.md`.
+Output: a metrics table, the charts, and a short written discussion, computed from the numbers. `scripts/run_all.py` runs Steps 1 to 6 without the UI and writes the same results to `docs/results.md`.
 
 ### Step 7. Web UI that integrates and presents all steps
 
@@ -186,9 +186,9 @@ Pages:
 2. Raw data: the Step 2 charts in a grid, plus the list of problems found.
 3. Clean: the cleaning report as a list of actions, each with what it changed (for example "Removed N duplicate rows", with the real count), and a before and after preview of a few rows.
 4. Clean data: the Step 4 charts, with before and after charts side by side.
-5. Train: choose Logistic Regression, Random Forest or both, then Train. Shows a progress state while training runs.
+5. Train: choose Logistic Regression, Random Forest or both, and Tuned or Quick, then Train. Shows the split, each model's chosen settings and cross-validation score, and the tuning charts.
 6. Results: metric cards for each model, the confusion matrices, the ROC curve and feature importance, plus the discussion text.
-7. Predict: a form with one field per feature (dropdowns for categories, number inputs for numbers). Submitting shows the predicted income class and the probability.
+7. Predict: a form with one field per feature (dropdowns for categories, number inputs for numbers). Submitting shows each model's predicted class and probability, and the features that moved the Logistic Regression prediction most. A button fills the form with a real person from the test set, to check the prediction against their real income.
 
 Style:
 
@@ -233,6 +233,10 @@ census-income-ml/
     step4_explore_clean.py
     step5_train.py
     step6_evaluate.py
+    step7_predict.py
+  scripts/
+    download_data.py
+    run_all.py      Steps 1 to 6 without the UI, writes docs/results.md
   app/
     main.py         FastAPI app and API routes
     static/
@@ -254,7 +258,8 @@ API routes (one per step, so each UI button calls exactly one step):
 - `GET /api/explore/clean`
 - `POST /api/train`
 - `GET /api/evaluate`
-- `POST /api/predict`
+- `GET /api/predict/options`, `GET /api/predict/example`, `POST /api/predict`
+- `GET /api/status`
 
 ## 8. How to run (target)
 
@@ -264,7 +269,7 @@ uv run python scripts/download_data.py
 uv run uvicorn app.main:app
 ```
 
-Then open http://localhost:8000 in a browser. The raw data files are committed in `data/raw/`, so nothing else needs to be downloaded.
+Then open http://localhost:8000 in a browser. The download script only needs to run once.
 
 ## 9. Work split for 3 teammates
 

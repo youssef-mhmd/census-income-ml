@@ -22,3 +22,16 @@ def raw_dir(tmp_path_factory):
 def raw_df(raw_dir):
     from src.step1_load import load_raw
     return load_raw(raw_dir)
+
+
+@pytest.fixture(scope="session")
+def cleaned(raw_df):
+    from src.step3_clean import clean
+    return clean(raw_df)
+
+
+@pytest.fixture(scope="session")
+def trained_quick(cleaned):
+    """Both models with their default settings (no grid search), for speed."""
+    from src.step5_train import train_models
+    return train_models(cleaned[0], tune=False)

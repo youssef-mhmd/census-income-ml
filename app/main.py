@@ -19,6 +19,9 @@ from src.step1_load import RawDataMissing, load_raw, summarize
 from src.step2_explore_raw import explore_raw
 from src.step3_clean import clean, save_clean
 from src.step4_explore_clean import explore_clean
+from src.step5_train import chart_cv_results, chart_overfit, save_models, train_models
+from src.step6_evaluate import evaluate
+from src.step7_predict import example, form_options, predict
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -27,7 +30,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Results of each step, kept in memory while the server runs.
 STATE: dict = {"raw": None, "explore_raw": None, "clean": None, "report": None, "params": None,
-                 "explore_clean": None}
+                 "explore_clean": None, "train": None, "evaluate": None, "predict": None}
 
 
 def reset_after(key: str):
@@ -62,7 +65,11 @@ def status():
             "explore_raw": STATE["explore_raw"] is not None,
             "clean": STATE["clean"] is not None,
             "explore_clean": STATE["explore_clean"] is not None,
+            "train": STATE["train"] is not None,
+            "evaluate": STATE["evaluate"] is not None,
+            "predict": STATE["predict"] is not None,
         },
+        "models": list(STATE["train"]["models"]) if STATE["train"] else [],
     }
 
 
@@ -120,3 +127,64 @@ def api_explore_clean():
     STATE["explore_clean"] = True
     return {"comparison": result["comparison"], "insights": result["insights"],
             "figures": figures_json(result["figures"])}
+
+
+# ----- Step 5 -----
+class TrainOptions(BaseModel):
+    models: list[str] = ["logreg", "rf"]
+    tune: bool = True
+
+
+@app.post("/api/train")
+def api_train(options: TrainOptions):
+    clean_df = require("clean", "Clean")
+    try:
+        trained = train_models(clean_df, models=tuple(options.models), tune=options.tune)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    reset_after("explore_clean")
+    STATE["train"] = trained
+    paths = save_models(trained, STATE["params"], config.MODELS_DIR)
+    figures = {"cv_results": chart_cv_results(trained), "overfit": chart_overfit(trained)}
+    return {"split": trained["split"], "summary": trained["summary"],
+            "saved": [f"models/{p.name}" for p in paths],
+            "figures": figures_json({k: f for k, f in figures.items() if f is not None})}
+
+
+# ----- Step 6 -----
+@app.get("/api/evaluate")
+def api_evaluate():
+    trained = require("train", "Train the models")
+    result = evaluate(trained)
+    STATE["evaluate"] = True
+    payload = {k: v for k, v in result.items() if k != "figures"}
+    return {**payload, "figures": figures_json(result["figures"])}
+
+
+# ----- Step 7 -----
+@app.get("/api/predict/options")
+def api_predict_options():
+    require("train", "Train the models")
+    return {**form_options(STATE["raw"], STATE["clean"], STATE["params"]),
+            "models": [{"key": s["key"], "name": s["name"]} for s in STATE["train"]["summary"]]}
+
+
+@app.get("/api/predict/example")
+def api_predict_example():
+    trained = require("train", "Train the models")
+    return example(trained, STATE["params"])
+
+
+class PredictInput(BaseModel):
+    record: dict
+
+
+@app.post("/api/predict")
+def api_predict(body: PredictInput):
+    trained = require("train", "Train the models")
+    try:
+        result = predict(trained["models"], body.record, STATE["params"])
+    except (ValueError, KeyError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    STATE["predict"] = True
+    return result
