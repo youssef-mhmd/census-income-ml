@@ -30,7 +30,7 @@ def load_raw(raw_dir: Path = RAW_DIR) -> pd.DataFrame:
     if missing:
         raise RawDataMissing(
             "Missing raw file(s): " + ", ".join(missing)
-            + ". Run: python scripts/download_data.py"
+            + ". Run: uv run python scripts/download_data.py"
         )
 
     train = pd.read_csv(train_path, header=None, names=COLUMNS)

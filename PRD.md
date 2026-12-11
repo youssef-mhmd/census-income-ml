@@ -206,6 +206,7 @@ Why this approach instead of Streamlit or a desktop GUI:
 ## 6. Tech stack
 
 - Python 3.11 or newer
+- uv: installs Python packages and runs the project (instead of pip)
 - pandas and numpy: loading and cleaning
 - scikit-learn: preprocessing pipeline, models, metrics
 - Plotly (Python): builds every chart; the figure is sent to the browser as JSON
@@ -220,7 +221,8 @@ Why this approach instead of Streamlit or a desktop GUI:
 census-income-ml/
   README.md
   PRD.md
-  requirements.txt
+  pyproject.toml    dependencies, managed with uv
+  uv.lock           exact versions, so everyone installs the same ones
   data/
     raw/            adult.data, adult.test, adult.names (as downloaded)
     processed/      clean dataset written by Step 3
@@ -257,8 +259,9 @@ API routes (one per step, so each UI button calls exactly one step):
 ## 8. How to run (target)
 
 ```
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+uv sync
+uv run python scripts/download_data.py
+uv run uvicorn app.main:app
 ```
 
 Then open http://localhost:8000 in a browser. The raw data files are committed in `data/raw/`, so nothing else needs to be downloaded.
@@ -277,7 +280,7 @@ Shared: the FastAPI routes in `app/main.py`, the README, and rehearsing the demo
 
 The project is built one step at a time, and each step is reviewed and understood before the next one starts:
 
-1. Repo setup: folders, requirements, raw data files, README.
+1. Repo setup: folders, dependencies (uv), raw data download script, README.
 2. Step 1 module.
 3. Step 2 module.
 4. Step 3 module, with tests.

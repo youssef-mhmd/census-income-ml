@@ -2,7 +2,7 @@
 
 Run once from the project folder:
 
-    python scripts/download_data.py
+    uv run python scripts/download_data.py
 
 The files are saved unchanged into data/raw/. Dataset license: CC BY 4.0
 (Becker, B. & Kohavi, R. (1996). Adult. UCI Machine Learning Repository).

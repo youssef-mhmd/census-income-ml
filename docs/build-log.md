@@ -67,3 +67,15 @@ What we deliberately do not do here: strip spaces, convert `?` to missing, or fi
 Why combine the two files: UCI split them for its own benchmark. We want to study and clean all the data together, then make our own stratified train/test split in Step 3.
 
 Tests check that both files are combined, the junk line is skipped, the problems are still there, and a missing file gives a clear error message telling you to run the download script.
+
+## Change: uv instead of pip
+
+Requested by the team: the project now uses uv to manage Python packages instead of pip.
+
+- `requirements.txt` was replaced by `pyproject.toml` (the list of libraries) and `uv.lock` (the exact version of every library and sub-library).
+- `uv sync` creates a `.venv` folder and installs everything from `uv.lock`, so all 3 teammates get identical versions.
+- `uv run <command>` runs a command inside that environment, so nobody has to activate a virtual environment by hand.
+- pytest and httpx are in a `dev` group, because only the tests need them.
+- `package = false` tells uv this is an app, not a library to publish.
+
+Why uv: it is much faster than pip, and the lock file makes the setup reproducible on Windows, macOS and Linux.
