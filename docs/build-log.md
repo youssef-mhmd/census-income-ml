@@ -79,3 +79,28 @@ Requested by the team: the project now uses uv to manage Python packages instead
 - `package = false` tells uv this is an app, not a library to publish.
 
 Why uv: it is much faster than pip, and the lock file makes the setup reproducible on Windows, macOS and Linux.
+
+## Milestone 3: Step 2, visualize the raw data
+
+Code: `src/step2_explore_raw.py` and `src/charts.py`, tests in `tests/test_step2_explore_raw.py`.
+
+How it works:
+
+- `find_problems()` measures each known problem and returns a list with a count and a sentence for each one. It looks at stripped copies of values only for counting; the table itself is never changed (a test checks this).
+  - Missing values: counts `"?"` per column, because pandas does not treat `"?"` as missing.
+  - Extra spaces: counts text values that start with a space.
+  - Target labels: counts how many spellings the target has (4 instead of 2).
+  - Duplicates: `df.duplicated()` over all data columns.
+  - Capped values: rows where `capital_gain == 99999`.
+  - Outliers in `hours_per_week`: the 1.5 x IQR rule (below Q1 - 1.5 IQR or above Q3 + 1.5 IQR).
+  - Skew: share of zeros and the skewness of `capital_gain` and `capital_loss`.
+  - Redundant columns: checks that `education` and `education_num` match one to one.
+  - Class imbalance and rare countries (fewer than 50 rows).
+- Charts, all made with Plotly so they are interactive in the browser:
+  - Missing values per column (problem columns in red)
+  - Target labels as written in the files, in quotes so the hidden spaces and dots show
+  - Histograms of the 6 numeric columns
+  - Box plots of `capital_gain` and `hours_per_week` (outliers)
+  - Top 10 values of `workclass`, `occupation` and `native_country`, with `"?"` in red
+  - Correlation heatmap of the numeric columns
+- `src/charts.py` gives every chart the same style. Backgrounds are transparent so the charts work in light and dark mode.
