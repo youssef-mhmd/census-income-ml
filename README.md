@@ -5,6 +5,7 @@ A machine learning course project: predict whether a person earns more than $50K
 - The plan: [PRD.md](PRD.md)
 - How it was built, step by step: [docs/build-log.md](docs/build-log.md)
 - The results and discussion: [docs/results.md](docs/results.md)
+- How to present it, with practice questions: [docs/presentation-guide.md](docs/presentation-guide.md)
 
 ## Run it
 
@@ -34,15 +35,16 @@ If you already cloned it, run `git pull` and then `uv sync` to get the latest ve
 - Steps that only look at the data (1, 2, 4 and 6) run by themselves when you open them. Steps 3 and 5 have options, so they wait for you to press Run.
 - Results stay after a page refresh. Running a step again clears the steps after it.
 - The button at the top right switches between light and dark.
+- Keyboard: Tab moves through every control with a visible focus ring, and the first Tab offers "Skip to the page".
 
 ## What to check in the web UI
 
-1. **Load the raw data:** 48,842 rows from the two files. The table shows hidden spaces as orange dots and missing values as red `?`.
+1. **Load the raw data:** 48,842 rows from the two files, and what each of the 15 columns means. The table shows hidden spaces as orange dots and missing values as red `?`.
 2. **Explore the raw data:** 11 problems found, each with a count, and 8 charts.
-3. **Clean and preprocess:** 12 numbered cleaning actions, each with how many values it changed. Try both ways of handling missing values.
+3. **Clean and preprocess:** 12 numbered cleaning actions, each with how many values it changed. A table compares filling and dropping missing values side by side, and **Download the clean data** saves the cleaned table as a CSV.
 4. **Explore the clean data:** before and after numbers, 9 charts and written insights.
 5. **Train the models:** pick the models and Tuned or Quick. Tuned tries several settings with 5-fold cross-validation and takes a minute or two; Quick takes a few seconds.
-6. **Evaluate the results:** test-set scores against a baseline, confusion matrices, ROC and threshold charts, what each model learned, results by group, and a written discussion.
+6. **Evaluate the results:** test-set scores against a baseline, confusion matrices, ROC and threshold charts, what each model learned, results by group, and a written discussion. The threshold slider shows how the confusion matrix and scores change when you move the cut-off from 0.5.
 7. **Predict:** describe a person and see each model's probability, and what moved the prediction. "Fill with a real person" picks someone from the test set, so you can see if the models get them right.
 
 ## Results without the UI
@@ -67,7 +69,7 @@ The tests use a small set of made-up rows in the same format as the real files, 
 |---|---|---|
 | 1. Load the raw data | `src/step1_load.py`, `src/download.py` | `POST /api/load` (runs at start) |
 | 2. Explore the raw data | `src/step2_explore_raw.py` | `GET /api/explore/raw` |
-| 3. Clean and preprocess | `src/step3_clean.py` | `POST /api/clean` |
+| 3. Clean and preprocess | `src/step3_clean.py` | `POST /api/clean`, `GET /api/clean/download` (CSV) |
 | 4. Explore the clean data | `src/step4_explore_clean.py` | `GET /api/explore/clean` |
 | 5. Train the models | `src/step5_train.py` | `POST /api/train` |
 | 6. Evaluate the results | `src/step6_evaluate.py` | `GET /api/evaluate` |

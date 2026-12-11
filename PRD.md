@@ -103,7 +103,7 @@ Cleaning:
 2. Replace `?` with a real missing value (NaN).
 3. Fix the target labels: remove the trailing full stop, then map to 0 and 1.
 4. Remove duplicate rows.
-5. Fill missing values in `workclass`, `occupation` and `native-country` with the most frequent value of each column (the mode). An option to drop those rows instead is kept for comparison.
+5. Fill missing values in `workclass`, `occupation` and `native-country` with the most frequent value of each column (the mode). An option to drop those rows instead is kept, and the page shows both choices side by side (rows kept, rows lost, share earning more than $50K).
 6. Drop `education`, because `education-num` holds the same information.
 7. Drop `fnlwgt`, because it is a sampling weight and not something about the person.
 8. Handle outliers: cap `hours-per-week` at the 1st and 99th percentiles, and add a flag column for the 99999 value in `capital-gain`.
@@ -116,7 +116,7 @@ Preprocessing for the model (done inside a scikit-learn Pipeline, fitted on trai
 - Scale the numeric columns with StandardScaler.
 - Split the data 80/20 into train and test, stratified on the target so both parts keep the same class balance.
 
-Output: the clean DataFrame (saved to `data/processed/`), and the cleaning report.
+Output: the clean DataFrame (saved to `data/processed/` and downloadable from the page as a CSV), and the cleaning report.
 
 Be able to explain: why each action was chosen, why scaling is fitted on the training set only, and why the split is stratified.
 
@@ -157,6 +157,7 @@ Metrics, on the test set:
 - Confusion matrix
 - ROC curve for both models on one chart
 - Feature importance (Random Forest) and coefficients (Logistic Regression)
+- A threshold slider that shows the confusion matrix, precision, recall, F1 and accuracy at any cut-off from 0.05 to 0.95
 
 Comparison points:
 

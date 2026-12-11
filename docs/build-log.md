@@ -364,3 +364,52 @@ There are now three kinds of control, and each looks different:
 - A footer credits the dataset, the unslop guide and the fonts.
 
 Checked again with the click-through in a test browser and `uv run pytest`: no errors, all tests pass.
+
+## Change: finishing every round
+
+You asked to finish the app completely without stopping. I did it in five rounds.
+
+### 1. Review against the brief and the PRD
+
+I went through the 7 required steps and every line of the PRD and checked each one against the app. All 7 steps were there and worked. What was thin:
+
+- Step 1 showed the column types but not what each column means, which you will be asked about.
+- Step 3 said a "drop instead of fill" option was kept for comparison, but the page never showed the two side by side.
+- The clean data was saved to `data/processed/` but there was no way to get it from the app.
+- Step 6 showed the threshold chart but you could not try a threshold yourself and see the confusion matrix change.
+- There was no way to skip past the step track with the keyboard, and some colours were below the contrast you need to read them easily.
+
+### 2. What was built
+
+- **Step 1:** a "What each column means" table, from a `COLUMN_INFO` list in `src/config.py`, so the meanings live in one place.
+- **Step 3:** `compare_strategies()` in `src/step3_clean.py` runs the cleaning both ways and the page shows a table: rows kept, rows lost and the share earning more than $50K for "fill" and "drop", with one sentence on what the difference means.
+- **Step 3:** a **Download the clean data** button. It calls the new route `GET /api/clean/download`, which sends `data/processed/adult_clean.csv`.
+- **Step 6:** a threshold explorer. `threshold_table()` in `src/step6_evaluate.py` works out the confusion matrix at every threshold from 0.05 to 0.95. On the page, a slider and a model switch update a 2×2 grid, precision, recall, F1 and accuracy, and a sentence that says what changed. It needs no new request, because all 91 thresholds come with the Step 6 results.
+
+### 3. Design check
+
+- **Contrast:** I measured every text and border colour against its background with the WCAG formula. Three failed and were fixed: the light green for good results (3.3:1, now about 5.0:1), the dark red for bad results (4.49:1, now 5.85:1) and the borders on buttons and inputs (1.76:1, now about 3.4:1, above the 3:1 needed for controls).
+- **Keyboard:** a "Skip to the page" link is the first thing Tab reaches. It moves focus to the page content without changing the step. Every stage, table row arrow, slider and button shows a focus ring.
+- **Small windows:** the new tables sit in the same scrolling frame as the other tables, so they scroll sideways on a narrow window. Below 1100px the threshold explorer drops to one column, with the 2×2 grid above the stats, and on a phone-width window the card headings stack above their buttons.
+- **No eyebrow text:** I searched the styles for small uppercase labels above headings. There are none.
+
+### 4. Presentation guide
+
+`docs/presentation-guide.md` is a plain walkthrough for the three of you: the project in one minute, who presents what, the order to show the demo, every decision step by step with the reason, 20 practice questions with answers, and the words to have ready. It has no scores in it, because the real numbers come from `scripts/run_all.py` on your machine.
+
+### 5. Checks
+
+- `uv run pytest`: all tests pass, including new ones for the column meanings, the fill-or-drop comparison, the CSV download and the threshold table (each threshold row is checked against scikit-learn's confusion matrix).
+- The click-through in a test browser (jsdom) against the app on sample data: no errors. It checked the skip link, the meaning column, the comparison rows, the download link, the slider at 0.5 and 0.3, and switching models.
+- I could not take screenshots here, because installing a real browser was not allowed in this environment. So the look on your screen is still worth a check.
+- The UCI files cannot be downloaded from here, so `docs/results.md` still has placeholders. Run `uv run python scripts/run_all.py` once on your machine and it fills them in.
+
+### How to test this round
+
+```
+git pull
+uv sync
+uv run uvicorn app.main:app
+```
+
+Open http://localhost:8000, press Run all steps on the Overview, then look at Step 1 (column meanings), Step 3 (comparison table and download) and Step 6 (move the threshold slider). Press Tab once on any page to see the skip link.

@@ -207,6 +207,20 @@ def prepare_input(record: dict, params: CleaningParams) -> pd.DataFrame:
     return pd.DataFrame([row])[FEATURES]
 
 
+def compare_strategies(raw: pd.DataFrame) -> list[dict]:
+    """Run the cleaning both ways, so the UI can show what each choice costs.
+
+    Filling keeps every person but invents some values; dropping keeps only
+    real values but loses people, and can change the share of >50K."""
+    rows = []
+    for strategy, name in (("mode", "Fill with the most common value"), ("drop", "Drop rows with missing values")):
+        df, _, _ = clean(raw, missing_strategy=strategy)
+        rows.append({"strategy": strategy, "name": name, "rows_after": int(len(df)),
+                     "rows_lost": int(len(raw) - len(df)),
+                     "positive_share": float(df[TARGET].mean())})
+    return rows
+
+
 def save_clean(df: pd.DataFrame, folder: Path = PROCESSED_DIR) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "adult_clean.csv"

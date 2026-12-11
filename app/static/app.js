@@ -33,6 +33,7 @@ const ICON_PATHS = {
   again: "M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15M4 20v-5h5",
   forward: "M5 5.5v13l7-6.5zM13 5.5v13l7-6.5z",
   arrow: "M5 12h14M13 6l6 6-6 6",
+  download: "M12 4v11M7 10l5 5 5-5M5 20h14",
   person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0",
 };
 
@@ -331,8 +332,8 @@ function renderLoad(s, out) {
       stat("Columns", s.columns, "14 features, the target and the source file")),
     section("The first 10 rows, exactly as loaded", "Every text value starts with a hidden space, and missing values are written as \"?\".",
       el("div", { class: "card" }, rawLegend(), table(s.head))),
-    section("Column types", "Text columns are read as text and numbers as integers.",
-      el("div", { class: "card" }, table(s.dtypes))));
+    section("What each column means", "Text columns are read as text (object) and numbers as whole numbers (int64). The source column is ours, not part of the data.",
+      el("div", { class: "card" }, table(s.dtypes.map((d) => ({ Column: d.column, Type: d.dtype, Meaning: d.meaning || "" }))))));
 }
 
 function renderRaw(r, out) {
@@ -377,10 +378,31 @@ function renderClean(r, out) {
           el("span", { class: "n" }, String(a.step).padStart(2, "0")),
           el("div", {}, el("h3", {}, a.action), el("p", {}, a.why), a.detail ? el("div", { class: "detail" }, a.detail) : null),
           el("span", { class: "count" }, fmt(a.changed))))))),
+    r.comparison ? section("Fill or drop: the two choices compared", "The cleaning was run both ways on the same raw data, so you can see what each choice costs.",
+      el("div", { class: "card" },
+        el("div", { class: "table-wrap plain" }, el("table", {},
+          el("thead", {}, el("tr", {}, el("th", {}, "Missing values"), el("th", { class: "num" }, "Rows left"), el("th", { class: "num" }, "Rows lost"), el("th", { class: "num" }, "Share earning >$50K"))),
+          el("tbody", {}, r.comparison.map((c) => el("tr", { class: c.strategy === r.missing_strategy ? "best" : null },
+            el("td", {}, c.name, c.strategy === r.missing_strategy ? tag("used now", "info") : null),
+            el("td", { class: "num" }, fmt(c.rows_after)),
+            el("td", { class: "num" }, fmt(c.rows_lost)),
+            el("td", { class: "num" }, pct(c.positive_share))))))),
+        el("p", { class: "card-foot" }, compareText(r.comparison)))) : null,
     section("The first 5 rows, before and after", "Switch between the raw rows and the clean rows.",
       el("div", { class: "card" },
-        el("div", { class: "card-head" }, el("p", { class: "card-sub" }, "Raw rows come from Step 1. Clean rows are the result of the actions above."), tabs),
+        el("div", { class: "card-head" }, el("p", { class: "card-sub" }, "Raw rows come from Step 1. Clean rows are the result of the actions above."),
+          el("div", { class: "action-row" }, tabs,
+            el("a", { class: "btn secondary", href: "/api/clean/download", download: "adult_clean.csv" }, icon("download"), "Download the clean data"))),
         tableBox)));
+}
+
+function compareText(c) {
+  const fill = c.find((x) => x.strategy === "mode");
+  const drop = c.find((x) => x.strategy === "drop");
+  if (!fill || !drop) return "";
+  const extra = drop.rows_lost - fill.rows_lost;
+  return `Dropping loses ${fmt(extra)} more people (${pct(extra / (fill.rows_after || 1))} of the data), while the share earning more than $50K moves from ${pct(fill.positive_share)} to ${pct(drop.positive_share)}. `
+    + "Filling keeps everyone and only guesses a few text values, which is why the app fills by default.";
 }
 
 function renderExploreClean(r, out) {
@@ -502,7 +524,8 @@ function renderResults(r, out) {
       el("div", { class: "grid" }, chartCard(f.metrics), chartCard(f.roc))),
     section("Where the models go wrong", "Rows are the real answer and columns are the prediction. The top right box counts false alarms and the bottom left box counts the people the model missed.",
       el("div", { class: "grid" }, ...Object.keys(r.confusion).map((k) => chartCard(f[`cm_${k}`])))),
-    section("Choosing the threshold", "The model gives a probability, and 0.5 turns it into a yes or no. A higher threshold means fewer false alarms but more people missed.",
+    section("Choosing the threshold", "The model gives a probability, and 0.5 turns it into a yes or no. Move the slider to see what a different cut-off would change.",
+      r.thresholds ? thresholdExplorer(r) : null,
       chartCard(f.threshold)),
     (f.importance || f.coefficients)
       ? section("What the models learned", "The features each model relies on most.",
@@ -511,6 +534,50 @@ function renderResults(r, out) {
     section("Does it work equally well for every group", `How ${r.best_name} does for each sex and race group with at least 30 people in the test set.`,
       chartCard(f.groups),
       el("div", { class: "card" }, table(groupRows))));
+}
+
+// Try any threshold live. The server sends the confusion counts at every
+// threshold from 0.05 to 0.95, so moving the slider needs no new request.
+function thresholdExplorer(r) {
+  let key = r.best;
+  const slider = el("input", { type: "range", min: "0.05", max: "0.95", step: "0.01", value: "0.5", "aria-label": "Threshold" });
+  const value = el("span", { class: "slider-value" }, "0.50");
+  const grid = el("div");
+  const figures = el("div", { class: "mini-stats" });
+  const sentence = el("p", { class: "card-foot" });
+  const models = el("div", { class: "segmented", role: "group", "aria-label": "Model" });
+  const paint = () => models.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.key === key));
+  for (const res of r.results) {
+    models.append(el("button", { type: "button", "data-key": res.key, onclick: () => { key = res.key; paint(); update(); } }, res.name));
+  }
+  paint();
+  const cellBox = (label, n, kind) => el("div", { class: `cm-cell ${kind}` }, el("span", {}, label), el("strong", {}, fmt(n)));
+  const update = () => {
+    const t = Number(slider.value);
+    value.textContent = t.toFixed(2);
+    const row = r.thresholds[key].reduce((a, b) => (Math.abs(b.threshold - t) < Math.abs(a.threshold - t) ? b : a));
+    const { tp, fp, fn, tn } = row;
+    const precision = tp + fp ? tp / (tp + fp) : 0;
+    const recall = tp + fn ? tp / (tp + fn) : 0;
+    const f1 = precision + recall ? (2 * precision * recall) / (precision + recall) : 0;
+    const accuracy = (tp + tn) / (tp + fp + fn + tn);
+    grid.replaceChildren(el("div", { class: "cm" },
+      el("span", {}), el("span", { class: "cm-head" }, "Predicted <=50K"), el("span", { class: "cm-head" }, "Predicted >50K"),
+      el("span", { class: "cm-side" }, "Really <=50K"), cellBox("right", tn, "ok"), cellBox("false alarms", fp, "bad"),
+      el("span", { class: "cm-side" }, "Really >50K"), cellBox("missed", fn, "bad"), cellBox("found", tp, "ok")));
+    figures.replaceChildren(
+      ...[["Precision", precision], ["Recall", recall], ["F1", f1], ["Accuracy", accuracy]].map(([l, v]) =>
+        el("div", {}, el("span", {}, l), el("strong", {}, v.toFixed(3)))));
+    sentence.textContent = `At ${t.toFixed(2)}, the model says ">50K" for ${fmt(tp + fp)} people: ${fmt(tp)} of them really earn more and ${fmt(fp)} are false alarms. It misses ${fmt(fn)} of the ${fmt(tp + fn)} people who earn more.`;
+  };
+  slider.addEventListener("input", update);
+  update();
+  return el("div", { class: "card" },
+    el("div", { class: "card-head" },
+      el("div", { class: "slider-row" }, el("label", { class: "inline-label" }, "Threshold", slider), value),
+      models),
+    el("div", { class: "explorer" }, grid, figures),
+    sentence);
 }
 
 // ---------- Step 7 ----------
@@ -901,6 +968,13 @@ $("#theme-toggle").addEventListener("click", () =>
   setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 
 window.addEventListener("hashchange", () => renderPage());
+
+// The skip link jumps to the page content without changing the address,
+// because the address is what picks the step.
+document.querySelector(".skip").addEventListener("click", (e) => {
+  e.preventDefault();
+  $("#main").focus();
+});
 
 (async () => {
   setTheme(localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));

@@ -34,6 +34,9 @@ def test_steps_1_to_3(client):
     assert cl["rows_after"] < cl["rows_before"]
     done = client.get("/api/status").json()["done"]
     assert done["load"] and done["explore_raw"] and done["clean"]
+    assert [c["strategy"] for c in cl["comparison"]] == ["mode", "drop"]
+    csv = client.get("/api/clean/download")
+    assert csv.status_code == 200 and csv.text.startswith("age,")
     ec = client.get("/api/explore/clean").json()
     assert ec["insights"] and "before_after" in ec["figures"]
 

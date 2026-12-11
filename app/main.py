@@ -19,7 +19,7 @@ from src import config
 from src.download import ensure_raw_data, raw_files_present
 from src.step1_load import RawDataMissing, load_raw, summarize
 from src.step2_explore_raw import explore_raw
-from src.step3_clean import clean, save_clean
+from src.step3_clean import clean, compare_strategies, save_clean
 from src.step4_explore_clean import explore_clean
 from src.step5_train import chart_cv_results, chart_overfit, save_models, train_models
 from src.step6_evaluate import evaluate
@@ -166,6 +166,7 @@ def api_clean(options: CleanOptions):
         "report": report,
         "preview_before": raw.head(5).astype(str).to_dict(orient="records"),
         "preview_after": df.head(5).round(3).astype(str).to_dict(orient="records"),
+        "comparison": compare_strategies(raw),
     }
     return LAST["clean"]
 
@@ -174,6 +175,16 @@ def api_clean(options: CleanOptions):
 def api_clean_result():
     require("clean", "Clean")
     return LAST["clean"]
+
+
+@app.get("/api/clean/download")
+def api_clean_download():
+    """The clean table that Step 3 saved, as a CSV file."""
+    require("clean", "Clean")
+    path = config.PROCESSED_DIR / "adult_clean.csv"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="The clean file is missing. Run Step 3 again.")
+    return FileResponse(path, media_type="text/csv", filename="adult_clean.csv")
 
 
 # ----- Step 4 -----

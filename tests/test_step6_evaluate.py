@@ -34,3 +34,17 @@ def test_results_markdown(trained_quick, tmp_path):
     path = write_results_md(evaluate(trained_quick), trained_quick, tmp_path / "results.md")
     text = path.read_text()
     assert "## Test-set scores" in text and "Random Forest" in text and "## Discussion" in text
+
+
+def test_threshold_table_matches_the_confusion_matrix(trained_quick):
+    from src.step6_evaluate import evaluate
+    ev = evaluate(trained_quick)
+    for key, rows in ev["thresholds"].items():
+        assert len(rows) == 91 and rows[0]["threshold"] == 0.05 and rows[-1]["threshold"] == 0.95
+        assert all(r["tp"] + r["fp"] + r["fn"] + r["tn"] == ev["test_rows"] for r in rows)
+        at_half = next(r for r in rows if r["threshold"] == 0.5)
+        (tn, fp), (fn, tp) = ev["confusion"][key]
+        assert (at_half["tn"], at_half["fp"], at_half["fn"], at_half["tp"]) == (tn, fp, fn, tp)
+        # a higher threshold never flags more people
+        flagged = [r["tp"] + r["fp"] for r in rows]
+        assert flagged == sorted(flagged, reverse=True)

@@ -115,10 +115,24 @@ def evaluate(trained: dict) -> dict:
     return {
         "results": results, "baseline": baseline, "best": best["key"], "best_name": best["name"],
         "test_rows": int(len(y_test)), "confusion": confusion, "groups": groups,
+        "thresholds": {key: threshold_table(y_test, d["prob"]) for key, d in details.items()},
         "top_features": {key: top_features(d["weights"]) for key, d in details.items()},
         "discussion": discuss(results, baseline, best, confusion[best["key"]], groups, details),
         "figures": figures,
     }
+
+
+def threshold_table(y_true, prob, step: float = 0.01) -> list[dict]:
+    """True and false positives and negatives at each threshold from 0.05 to 0.95,
+    so the Results page can move the threshold without calling the server."""
+    y = np.asarray(y_true).astype(int)
+    rows = []
+    for t in np.round(np.arange(0.05, 0.95 + 1e-9, step), 2):
+        pred = (prob >= t).astype(int)
+        rows.append({"threshold": float(t),
+                     "tp": int(((pred == 1) & (y == 1)).sum()), "fp": int(((pred == 1) & (y == 0)).sum()),
+                     "fn": int(((pred == 0) & (y == 1)).sum()), "tn": int(((pred == 0) & (y == 0)).sum())})
+    return rows
 
 
 def top_features(weights: pd.Series, n: int = 5) -> list[str]:

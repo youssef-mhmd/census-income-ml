@@ -35,3 +35,8 @@ def test_summary(raw_df):
     s = summarize(raw_df)
     assert s["rows"] == len(raw_df)
     assert len(s["head"]) == 10
+
+
+def test_every_column_has_a_meaning(raw_df):
+    from src.step1_load import summarize
+    assert all(d["meaning"] for d in summarize(raw_df)["dtypes"])

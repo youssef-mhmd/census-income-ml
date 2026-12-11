@@ -82,3 +82,12 @@ def test_preprocessor_fits_on_train_only(cleaned):
     X_train, X_test, *_ = split_data(df)
     pre = build_preprocessor().fit(X_train)
     assert pre.transform(X_test).shape[0] == len(X_test)
+
+
+def test_compare_strategies(raw_df):
+    from src.step3_clean import compare_strategies
+    fill, drop = compare_strategies(raw_df)
+    assert (fill["strategy"], drop["strategy"]) == ("mode", "drop")
+    assert drop["rows_after"] < fill["rows_after"]  # dropping loses people
+    assert fill["rows_after"] + fill["rows_lost"] == len(raw_df)
+    assert 0 < fill["positive_share"] < 1

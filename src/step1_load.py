@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config import COLUMNS, RAW_DIR
+from src.config import COLUMN_INFO, COLUMNS, RAW_DIR
 
 
 class RawDataMissing(FileNotFoundError):
@@ -47,7 +47,8 @@ def summarize(df: pd.DataFrame, n_rows: int = 10) -> dict:
         "columns": int(df.shape[1]),
         "rows_per_file": {k: int(v) for k, v in df["source"].value_counts().items()},
         "dtypes": [
-            {"column": col, "dtype": str(dtype)} for col, dtype in df.dtypes.items()
+            {"column": col, "dtype": str(dtype), "meaning": COLUMN_INFO.get(col, "")}
+            for col, dtype in df.dtypes.items()
         ],
         "head": df.head(n_rows).astype(str).to_dict(orient="records"),
     }
