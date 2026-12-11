@@ -29,6 +29,11 @@ const ICON_PATHS = {
   alert: "M12 8v5M12 16.5v.5M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   moon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
+  play: "M8 5.5v13l10-6.5z",
+  again: "M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15M4 20v-5h5",
+  forward: "M5 5.5v13l7-6.5zM13 5.5v13l7-6.5z",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0",
 };
 
 function icon(name) {
@@ -73,6 +78,32 @@ function stat(label, value, note, small = false) {
     el("div", { class: "stat-label" }, label),
     el("div", { class: small ? "stat-value small" : "stat-value" }, value),
     note ? el("div", { class: "stat-note" }, note) : null);
+}
+
+// The top right of every page: the controls and the main button on one row,
+// then one plain line that says what pressing the button does.
+function setActions(controls, button, hint) {
+  $("#header-actions").replaceChildren(
+    el("div", { class: "action-row" }, controls, button),
+    hint ? el("div", { class: "action-hint" }, hint) : null);
+}
+
+function labelled(text, control) {
+  return el("label", { class: "inline-label" }, text, control);
+}
+
+// Shows "Running step 5  12s" on a button while a step runs.
+function busy(button, text) {
+  const started = Date.now();
+  const time = el("span", { class: "elapsed" }, "0s");
+  button.disabled = true;
+  button.replaceChildren(el("span", { class: "spinner" }), text, time);
+  const timer = setInterval(() => { time.textContent = `${Math.round((Date.now() - started) / 1000)}s`; }, 1000);
+  return () => clearInterval(timer);
+}
+
+function emptyCard(title, text) {
+  return el("div", { class: "card empty" }, el("div", {}, el("h3", {}, title), el("p", {}, text)));
 }
 
 function tag(text, kind = "") {
@@ -185,6 +216,7 @@ const STEPS = [
       "Skips the junk first line of adult.test",
       "Stacks the two files into one table and records which file each row came from",
       "Changes nothing else, so Step 2 can see every problem"],
+    hint: "Reads the two raw files again. The later steps are cleared.",
     figure: (f) => f.rows_loaded == null ? null : `${fmt(f.rows_loaded)} rows`,
     fetch: () => api("/api/load"),
     run: () => api("/api/load", { method: "POST" }),
@@ -197,6 +229,7 @@ const STEPS = [
       "Counts missing values, hidden spaces, duplicates, outliers and inconsistent labels",
       "Charts the distributions of the numeric columns and the most common categories",
       "Leaves the data untouched"],
+    hint: "Measures the problems again. The data is not changed.",
     figure: (f) => f.problems == null ? null : `${f.problems} problems`,
     fetch: () => api("/api/explore/raw"),
     run: () => api("/api/explore/raw"),
@@ -209,13 +242,15 @@ const STEPS = [
       "Strips spaces, turns \"?\" into real missing values and fixes the target labels",
       "Removes duplicates and fills or drops missing values",
       "Drops redundant columns, caps outliers, reduces skew and groups rare countries"],
+    hint: "Runs the 12 cleaning actions with the choice on the left. Steps 4 to 7 are cleared.",
+    empty: "Choose how to handle missing values, then press Run step 3. The cleaning report and the before and after rows appear here.",
     figure: (f) => f.rows_clean == null ? null : `${fmt(f.rows_clean)} rows`,
     controls: () => {
       const select = el("select", { id: "strategy", "aria-label": "Missing values" },
         el("option", { value: "mode" }, "Fill missing with the most common value"),
         el("option", { value: "drop" }, "Drop rows with missing values"));
       if (cache.clean) select.value = cache.clean.missing_strategy;
-      return select;
+      return labelled("Missing values", select);
     },
     fetch: () => api("/api/clean"),
     run: () => api("/api/clean", { method: "POST", body: { missing_strategy: $("#strategy") ? $("#strategy").value : "mode" } }),
@@ -228,6 +263,7 @@ const STEPS = [
       "Shows the before and after numbers for missing values, duplicates and labels",
       "Shows how the log transform and the capping changed the distributions",
       "Charts the share of people earning more than $50K by education, occupation, sex and age"],
+    hint: "Draws the clean data charts again. The data is not changed.",
     figure: (f) => f.findings == null ? null : `${f.findings} findings`,
     fetch: () => api("/api/explore/clean"),
     run: () => api("/api/explore/clean"),
@@ -241,6 +277,8 @@ const STEPS = [
       "Trains Logistic Regression, a simple and explainable baseline, and Random Forest, which can learn more complex patterns",
       "Tries several settings for each model with 5-fold cross-validation and keeps the best",
       "Tuning takes a minute or two on the full data, and Quick mode skips it"],
+    hint: "Trains the ticked models. Tuned takes a minute or two and Quick a few seconds. Steps 6 and 7 are cleared.",
+    empty: "Tick the models, choose Tuned or Quick, then press Run step 5. The split, each model's settings and the tuning charts appear here.",
     figure: (f) => (f.models || []).length ? `${f.models.length} models` : null,
     controls: trainControls,
     fetch: () => api("/api/train"),
@@ -254,6 +292,7 @@ const STEPS = [
       "Scores each model on people it has never seen: accuracy, precision, recall, F1 and ROC-AUC",
       "Compares them with a baseline that always guesses \"<=50K\"",
       "Shows where the models go wrong, what they learned and whether they work equally well for each group"],
+    hint: "Scores the trained models on the test set again.",
     figure: (f) => f.best ? `F1 ${f.best.f1.toFixed(3)}` : null,
     fetch: () => api("/api/evaluate"),
     run: () => api("/api/evaluate"),
@@ -262,7 +301,10 @@ const STEPS = [
   {
     id: "predict", num: 7, short: "Predict", title: "Predict", needs: "train", gapBefore: true,
     desc: "Describe a person and see what each trained model predicts, and why.",
-    about: ["Lets you describe one person and shows what each model predicts and which answers moved it"],
+    about: [
+      "Takes one person's answers, in everyday units such as dollars and hours",
+      "Cleans them with the same settings Step 3 learned, so the model sees them exactly like the training data",
+      "Shows each model's chance that the person earned more than $50K, and for Logistic Regression which answers moved it most"],
     figure: () => status.done.predict ? "Tried" : status.done.train ? "Ready" : null,
     custom: renderPredict,
   },
@@ -372,7 +414,7 @@ function trainControls() {
     });
     toggles.append(el("label", { class: "toggle" }, box, info.name));
   }
-  return el("div", { class: "controls" }, toggles, modeSwitch());
+  return el("div", { class: "controls" }, labelled("Models", toggles), labelled("Training", modeSwitch()));
 }
 
 function modeSwitch() {
@@ -473,9 +515,8 @@ function renderResults(r, out) {
 
 // ---------- Step 7 ----------
 async function renderPredict(out) {
-  const actions = $("#header-actions");
-  const exampleBtn = el("button", { class: "btn secondary", type: "button" }, "Fill with a real person");
-  actions.replaceChildren(exampleBtn);
+  const exampleBtn = el("button", { class: "btn secondary", type: "button" }, icon("person"), "Fill with a real person");
+  setActions(null, exampleBtn, "Picks someone from the test set, fills the form and predicts, so you can see if the models get them right.");
   out.append(el("div", { class: "skeleton tall" }));
   try {
     if (!predictState.options) predictState.options = await api("/api/predict/options");
@@ -507,8 +548,8 @@ async function renderPredict(out) {
   }
 
   const resultBox = el("div", { class: "result-col" });
-  const preparedBox = el("div");
-  const predictBtn = el("button", { class: "btn", type: "submit" }, "Predict");
+  const preparedBox = el("div", { class: "stack" });
+  const predictBtn = el("button", { class: "btn", type: "submit" }, icon("play"), "Predict");
   const resetBtn = el("button", { class: "btn secondary", type: "button" }, "Reset");
   form.append(el("div", { class: "form-actions" }, predictBtn, resetBtn));
 
@@ -560,8 +601,7 @@ async function renderPredict(out) {
   };
 
   const doPredict = async () => {
-    predictBtn.disabled = true;
-    predictBtn.replaceChildren(el("span", { class: "spinner" }), "Predicting");
+    const stop = busy(predictBtn, "Predicting");
     try {
       predictState.result = await api("/api/predict", { method: "POST", body: { record: { ...predictState.form } } });
       await refreshStatus();
@@ -569,8 +609,9 @@ async function renderPredict(out) {
     } catch (err) {
       toast(err.message);
     } finally {
+      stop();
       predictBtn.disabled = false;
-      predictBtn.replaceChildren("Predict");
+      predictBtn.replaceChildren(icon("play"), "Predict");
     }
   };
 
@@ -596,6 +637,7 @@ async function renderPredict(out) {
 
   showResult();
   out.replaceChildren(
+    aboutCard(byId.predict),
     el("div", { class: "predict-layout" },
       el("div", { class: "card" },
         el("h2", { class: "card-title" }, "About the person"),
@@ -608,12 +650,21 @@ async function renderPredict(out) {
 // ---------- overview ----------
 function renderOverview(out) {
   const f = status.facts || {};
-  const actions = $("#header-actions");
   const runBtn = el("button", { class: "btn", type: "button", onclick: runAll });
-  if (runAllState) runBtn.replaceChildren(el("span", { class: "spinner" }), `Running step ${runAllState.num} of 7`);
-  else runBtn.replaceChildren(isDone(byId.results) ? "Run all again" : "Run all steps");
+  if (runAllState) {
+    const t = el("span", { class: "elapsed" }, `${Math.round((Date.now() - runAllState.started) / 1000)}s`);
+    runBtn.replaceChildren(el("span", { class: "spinner" }), `Running step ${runAllState.num} of 7`, t);
+    clearInterval(renderOverview.timer);
+    renderOverview.timer = setInterval(() => {
+      if (!t.isConnected || !runAllState) return clearInterval(renderOverview.timer);
+      t.textContent = `${Math.round((Date.now() - runAllState.started) / 1000)}s`;
+    }, 1000);
+  } else {
+    runBtn.replaceChildren(icon("forward"), isDone(byId.results) ? "Run all steps again" : "Run all steps");
+  }
   runBtn.disabled = Boolean(runAllState) || !status.done.load;
-  actions.replaceChildren(modeSwitch(), runBtn);
+  setActions(labelled("Training", modeSwitch()), runBtn,
+    "Runs Steps 2 to 6 in order with the missing values filled. Tuned training takes a minute or two, Quick a few seconds.");
 
   if (!status.raw_files_present || !status.done.load) {
     out.append(el("div", { class: "notice" }, icon("alert"), el("div", {},
@@ -628,6 +679,9 @@ function renderOverview(out) {
       stat("F1 on the test set", best.f1.toFixed(3)),
       stat("Accuracy", pct(best.accuracy), `the baseline gets ${pct(best.baseline_accuracy)}`),
       stat("People in the test set", fmt(best.test_rows))));
+  } else if (status.done.load) {
+    out.append(emptyCard("No scores yet",
+      "The best model's scores appear here once Steps 5 and 6 have run. Press Run all steps, or open each step from the table below."));
   }
 
   const total = f.rows_loaded || 1;
@@ -655,7 +709,8 @@ function renderOverview(out) {
         el("span", { class: "ledger-name" }, s.title),
         el("span", { class: "ledger-what" }, s.about ? s.about[0] : s.desc),
         el("span", { class: "ledger-figure" }, figure || ""),
-        el("span", { class: `ledger-state ${state[0]}` }, state[1]));
+        el("span", { class: `ledger-state ${state[0]}` }, state[1]),
+        el("span", { class: "ledger-go" }, icon("arrow")));
     })))));
 
   out.append(section("About the data", null,
@@ -677,7 +732,7 @@ async function runAll() {
   ];
   try {
     for (const [id, call] of sequence) {
-      runAllState = { num: byId[id].num };
+      runAllState = { num: byId[id].num, started: (runAllState && runAllState.started) || Date.now() };
       running.add(id);
       refreshView();
       try {
@@ -770,19 +825,19 @@ async function renderPage() {
 
   const runBtn = el("button", { type: "button" });
   const setLabel = () => {
-    runBtn.className = cache[p.id] ? "btn secondary" : "btn";
-    runBtn.replaceChildren(cache[p.id] ? "Run again" : `Run step ${p.num}`);
+    runBtn.className = "btn";
+    runBtn.replaceChildren(icon(cache[p.id] ? "again" : "play"), cache[p.id] ? `Run step ${p.num} again` : `Run step ${p.num}`);
   };
   setLabel();
   const body = el("div");
   const show = () => {
     body.replaceChildren();
     if (cache[p.id]) p.render(cache[p.id], body);
+    else if (p.empty) body.append(emptyCard("Not run yet", p.empty));
   };
 
   const run = async (call) => {
-    runBtn.disabled = true;
-    runBtn.replaceChildren(el("span", { class: "spinner" }), "Running");
+    const stop = busy(runBtn, `Running step ${p.num}`);
     running.add(p.id);
     renderTrack();
     if (!cache[p.id]) body.replaceChildren(el("div", { class: "skeleton" }), el("div", { class: "skeleton tall" }));
@@ -794,6 +849,7 @@ async function renderPage() {
     } catch (err) {
       toast(err.message);
     } finally {
+      stop();
       running.delete(p.id);
       runBtn.disabled = false;
       setLabel();
@@ -802,13 +858,15 @@ async function renderPage() {
     }
   };
   runBtn.addEventListener("click", () => run(p.run));
-  $("#header-actions").replaceChildren(...[p.controls ? p.controls() : null, runBtn].filter(Boolean));
+  setActions(p.controls ? p.controls() : null, runBtn, p.hint);
 
+  body.className = "stack";
   out.append(aboutCard(p), body);
   if (cache[p.id]) show();
   else if (running.has(p.id)) body.append(el("div", { class: "skeleton" }), el("div", { class: "skeleton tall" }));
   else if (isDone(p) && p.fetch) run(p.fetch);       // done earlier: show the saved result
   else if (p.auto && isUnlocked(p)) run(p.run);       // a step that only looks runs by itself
+  else show();
 }
 
 async function refreshStatus() {

@@ -334,3 +334,33 @@ uv run uvicorn app.main:app
 ```
 
 Open http://localhost:8000. The first start downloads the data (watch the `[data]` lines in the terminal). On the Overview, pick Quick and press Run all steps, then move through the steps with the arrow keys. Refresh the page on any step and the results stay. Try the light and dark switch at the top right.
+
+## Change: spacing, clearer buttons and the gaps you noticed
+
+You said the app needed better spacing and more contrast, so it is obvious what each button does.
+
+### Spacing
+
+- One rhythm for every page: 40px between big blocks (the step summary, the figures, each section), 16px inside a section, 20px between cards in a grid. Before, the figures sat directly under the "What this step does" card with no gap.
+- More room around the page, the charts, the stat cards and the Predict form, and taller stages in the step track.
+
+### Buttons and contrast
+
+There are now three kinds of control, and each looks different:
+
+- **Run buttons** are solid teal (off-white in dark mode) with an icon: ▶ "Run step 3", ↻ "Run step 3 again", ⏩ "Run all steps". This is the only solid button on a page.
+- **Other actions** such as "Fill with a real person" and "Reset" are outlined.
+- **Choices** (Tuned or Quick, the models, missing values) have a visible label next to them, and the chosen option is filled with a light teal.
+- Under each page's buttons, one line says what pressing them does, for example "Runs the 12 cleaning actions with the choice on the left. Steps 4 to 7 are cleared."
+- Borders on buttons and inputs are about twice as strong, every control has a hover change and a focus ring, and the faintest text is a little darker.
+- A running step shows a timer on its button, so a two-minute tuning run does not look stuck.
+- The current step in the track is tinted, and the rows of the steps table on the Overview have an arrow to show they open the step.
+
+### Gaps filled
+
+- The Predict page now has its own "What this step does".
+- Steps 3 and 5 show a "Not run yet" card that says what to choose and press, instead of an empty space.
+- The Overview shows a "No scores yet" card until Steps 5 and 6 have run.
+- A footer credits the dataset, the unslop guide and the fonts.
+
+Checked again with the click-through in a test browser and `uv run pytest`: no errors, all tests pass.
