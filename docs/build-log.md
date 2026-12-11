@@ -104,3 +104,57 @@ How it works:
   - Top 10 values of `workclass`, `occupation` and `native_country`, with `"?"` in red
   - Correlation heatmap of the numeric columns
 - `src/charts.py` gives every chart the same style. Backgrounds are transparent so the charts work in light and dark mode.
+
+## Change: every milestone is a working prototype
+
+Requested by the team: each milestone should be something you can open and test. So the web UI was started now, instead of at the end, and each new step adds its page to it.
+
+## Milestone 4: Step 3 (clean and preprocess) and the first version of the web UI
+
+### Step 3 code
+
+Code: `src/step3_clean.py`, tests in `tests/test_step3_clean.py`.
+
+`clean()` runs 12 actions in this order and logs how many values or rows each one changed:
+
+1. Strip extra spaces from text values. Without this, `" Private"` and `"Private"` would be different categories.
+2. Convert `"?"` to NaN, the value pandas and scikit-learn recognise as missing.
+3. Fix the target labels: remove the trailing full stop, then map `<=50K` to 0 and `>50K` to 1.
+4. Drop the `source` column from Step 1.
+5. Remove exact duplicate rows. This happens after steps 1 to 3, so rows that only differed by a space or a full stop are caught too.
+6. Fill missing values with the most frequent value (mode) of each column. The UI can switch to dropping those rows instead, for comparison.
+7. Drop `education`, because `education_num` holds the same information. The name for each number is kept for the charts.
+8. Drop `fnlwgt`, the census sampling weight.
+9. Cap `hours_per_week` at its 1st and 99th percentiles.
+10. Add a `capital_gain_capped` flag for rows with `capital_gain = 99999`.
+11. Apply log(1 + x) to `capital_gain` and `capital_loss` to reduce skew. log(1 + 0) = 0, so zeros stay zeros.
+12. Group countries with fewer than 50 rows into `"Other"`.
+
+Part B, preprocessing for the model:
+
+- `split_data()`: 80% train, 20% test, stratified on the target so both parts keep the same share of `>50K`. `random_state=42` makes the split the same every run.
+- `build_preprocessor()`: a `ColumnTransformer` that scales numeric columns (`StandardScaler`) and one-hot encodes text columns (`OneHotEncoder`). It goes inside the model pipeline in Step 5, so it is fitted on the training data only.
+- `prepare_input()`: applies the same cleaning to one new person, for the Predict page later.
+
+A question you may get, data leakage: scaling and encoding are fitted on the training set only. The mode fill and the hours caps are computed on the whole dataset before the split, which leaks a tiny amount of information about the test rows. We accepted this so Step 4 can show one fully clean dataset. The target is never used by any cleaning action.
+
+### The web UI (first version)
+
+- `app/main.py`: a FastAPI server. Each button in the UI calls one route, and each route runs one step module:
+  - `POST /api/load` runs Step 1
+  - `GET /api/explore/raw` runs Step 2
+  - `POST /api/clean` runs Step 3
+  - `GET /api/status` tells the page which steps are done
+  Results are kept in memory while the server runs. Re-running a step clears the results of later steps, and a step that needs an earlier one returns a clear message instead of crashing.
+- `app/static/index.html`, `styles.css`, `app.js`: the page. Plain HTML, CSS and JavaScript, no build tools. A sidebar lists the 7 steps; a step unlocks once the step it needs has run, and gets a tick when done. Steps not built yet stay greyed out. Light and dark mode.
+- `tests/test_app.py` runs Steps 1 to 3 through the API.
+
+### How to test this milestone
+
+```
+uv sync
+uv run python scripts/download_data.py
+uv run uvicorn app.main:app
+```
+
+Open http://localhost:8000, then click through Load data, Raw data and Clean, pressing the Run button on each page.
