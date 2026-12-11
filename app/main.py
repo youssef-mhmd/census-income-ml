@@ -1,7 +1,7 @@
 """The web app: a FastAPI back end that runs each step and a web page that shows it.
 
-Start it with:  uv run uvicorn app.main:app
-Then open:      http://localhost:8000
+Start it with:  uv run uvicorn app.main:app --port 8003
+Then open:      http://localhost:8003
 
 Each button in the UI calls exactly one API route below, and each route calls
 exactly one step module in src/. The app keeps results in memory while it runs.

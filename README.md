@@ -15,13 +15,14 @@ You need [uv](https://docs.astral.sh/uv/) installed. Then, in a terminal:
 git clone https://github.com/youssef-mhmd/census-income-ml
 cd census-income-ml
 uv sync
-uv run uvicorn app.main:app
+uv run uvicorn app.main:app --port 8003
 ```
 
-Open http://localhost:8000 in your browser.
+Open http://localhost:8003 in your browser.
 
 - `uv sync` installs Python packages into a local `.venv` folder.
 - `uvicorn` starts the web app. Stop it with Ctrl+C.
+- `--port 8003` gives this app its own address, so it can run next to other web apps. If port 8003 is already in use, uvicorn stops with an "address already in use" error.
 - Every step is ready when the page opens. The first time the app starts, it downloads the two raw files from UCI into `data/raw/` (about 6 MB). On every start it loads the data (Step 1), then runs Steps 2 to 7 in the background with Quick training and one sample prediction, which takes a few seconds. The step track shows which step it is on, and the terminal shows `[data]` lines. For the tuned models, press Run step 5 with Tuned, or Run all steps.
 - No internet on the first start? Run `uv run python scripts/download_data.py` later, or copy `adult.data` and `adult.test` into `data/raw/` yourself, then restart the app.
 

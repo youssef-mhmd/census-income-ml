@@ -16,7 +16,7 @@ This follows the work split in the PRD.
 
 ## A demo order that works
 
-1. Start the app before the presentation: `uv run uvicorn app.main:app`, then open http://localhost:8000. The data is already loaded.
+1. Start the app before the presentation: `uv run uvicorn app.main:app --port 8003`, then open http://localhost:8003. The data is already loaded.
 2. Start the app a minute before you present. It runs all 7 steps by itself with Quick training, so every page is ready and nothing is slow during the demo. If you want the tuned models in the demo, choose Tuned on the Overview and press Run all steps before you start, because tuning takes a minute or two.
 3. Walk through the steps with the → key. Each page starts with "What this step does".
 4. On Step 3, show the fill or drop comparison. On Step 6, move the threshold slider. On Step 7, press Fill with a real person.

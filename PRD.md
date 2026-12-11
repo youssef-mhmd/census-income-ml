@@ -270,10 +270,10 @@ API routes (one per step, so each UI button calls exactly one step):
 
 ```
 uv sync
-uv run uvicorn app.main:app
+uv run uvicorn app.main:app --port 8003
 ```
 
-Then open http://localhost:8000 in a browser. The first start downloads the raw data; `uv run python scripts/download_data.py` does the same without starting the app.
+Then open http://localhost:8003 in a browser. The first start downloads the raw data; `uv run python scripts/download_data.py` does the same without starting the app.
 
 ## 9. Work split for 3 teammates
 
