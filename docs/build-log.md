@@ -413,3 +413,15 @@ uv run uvicorn app.main:app
 ```
 
 Open http://localhost:8000, press Run all steps on the Overview, then look at Step 1 (column meanings), Step 3 (comparison table and download) and Step 6 (move the threshold slider). Press Tab once on any page to see the skip link.
+
+## Change: every step is ready when the app opens
+
+You saw "Needs step 5" on Steps 6 and 7 before any result appeared. Steps 6 and 7 can only show something once the models are trained, and Step 7 only counted as done after you made a prediction, so even "Run all steps" left it unticked.
+
+- **On start, the app now runs every step once.** After loading the data, a background job runs Steps 2 to 7 with the default choices: missing values filled, Quick training, and one prediction for a real person from the test set. It takes a few seconds on the full data. The terminal prints a `[data]` line for each step. Code: `prepare_all()` in `app/main.py`.
+- **While it runs**, the step track shows the step it is on as "Running" and the steps after it as "Coming up", never "Needs step 5". The Overview's button says which step it is getting ready, and the page redraws on its own when each step finishes. Pressing Run on a step during those seconds gives a short message to wait, so two runs cannot clash.
+- **Run all steps now goes to Step 7.** It ends with a prediction for one real person, so all 7 steps are ticked.
+- **The Predict page remembers the last prediction** (new route `GET /api/predict/last`), so after a refresh or on first opening it shows a real person, their real income, and what each model said.
+- The start-up run uses Quick training so the app opens fast. For the tuned models, choose Tuned on Step 5 or on the Overview and run it.
+
+Checks: `uv run pytest` passes, with a new test that runs the start-up job and checks all 7 steps are done and that a clashing request is refused. In the test browser, opening Step 6 straight away showed "Coming up" while training ran, then the results, and "Needs step" never appeared. Run all steps went through Steps 2 to 7 with no errors.

@@ -5,7 +5,11 @@ Then open:      http://localhost:8000
 
 Each button in the UI calls exactly one API route below, and each route calls
 exactly one step module in src/. The app keeps results in memory while it runs.
+
+When the app starts it loads the data (Step 1), then runs Steps 2 to 7 in the
+background with quick training, so every step is ready when the page opens.
 """
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -47,6 +51,21 @@ def reset_after(key: str):
         LAST.pop(later, None)
 
 
+# While the app runs the steps on start, PREPARE says which step it is on.
+PREPARE: dict = {"step": None, "error": None, "thread": None}
+
+
+def preparing() -> bool:
+    """True while the start-up run is busy, for requests that come from the page."""
+    thread = PREPARE["thread"]
+    return PREPARE["step"] is not None and threading.current_thread() is not thread
+
+
+def not_while_preparing():
+    if preparing():
+        raise HTTPException(status_code=409, detail=f"The app is still getting the steps ready (step {PREPARE['step']} of 7). Try again in a moment.")
+
+
 def require(key: str, step_name: str):
     if STATE.get(key) is None:
         raise HTTPException(status_code=409, detail=f"Run \"{step_name}\" first.")
@@ -68,9 +87,41 @@ def autoload() -> bool:
     return True
 
 
+def sample_prediction():
+    """Step 7 on start: predict for one real person from the test set."""
+    ex = example(STATE["train"], STATE["params"], seed=0)
+    return api_predict(PredictInput(record=ex["form"], actual=ex["actual"]))
+
+
+def prepare_all():
+    """Run Steps 2 to 7 once, with quick training, so every step is ready.
+    Tuned training is still one press away on Step 5."""
+    steps = [
+        (2, "Explore the raw data", api_explore_raw),
+        (3, "Clean", lambda: api_clean(CleanOptions())),
+        (4, "Explore the clean data", api_explore_clean),
+        (5, "Train the models (quick)", lambda: api_train(TrainOptions(tune=False))),
+        (6, "Evaluate the results", api_evaluate),
+        (7, "Predict for one person", sample_prediction),
+    ]
+    PREPARE.update(error=None, thread=threading.current_thread())
+    try:
+        for num, name, run in steps:
+            PREPARE["step"] = num
+            print(f"[data] Step {num}: {name}")
+            run()
+        print("[data] All 7 steps are ready")
+    except Exception as error:  # the page still works; the user can run the step by hand
+        PREPARE["error"] = f"Step {PREPARE['step']} did not finish on start: {error}"
+        print(f"[data] {PREPARE['error']}")
+    finally:
+        PREPARE["step"] = None
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    autoload()
+    if autoload():
+        threading.Thread(target=prepare_all, daemon=True).start()
     yield
 
 
@@ -99,6 +150,8 @@ def status():
         },
         "models": list(STATE["train"]["models"]) if STATE["train"] else [],
         "facts": facts(),
+        "preparing": PREPARE["step"],
+        "prepare_error": PREPARE["error"],
     }
 
 
@@ -120,6 +173,7 @@ def facts() -> dict:
 # ----- Step 1 -----
 @app.post("/api/load")
 def api_load():
+    not_while_preparing()
     try:
         STATE["raw"] = load_raw(config.RAW_DIR)
         reset_after("raw")
@@ -150,6 +204,7 @@ class CleanOptions(BaseModel):
 
 @app.post("/api/clean")
 def api_clean(options: CleanOptions):
+    not_while_preparing()
     raw = require("raw", "Load data")
     try:
         df, report, params = clean(raw, missing_strategy=options.missing_strategy)
@@ -205,6 +260,7 @@ class TrainOptions(BaseModel):
 
 @app.post("/api/train")
 def api_train(options: TrainOptions):
+    not_while_preparing()
     clean_df = require("clean", "Clean")
     try:
         trained = train_models(clean_df, models=tuple(options.models), tune=options.tune)
@@ -256,6 +312,7 @@ def api_predict_example():
 
 class PredictInput(BaseModel):
     record: dict
+    actual: str | None = None   # the real answer, when the person came from the test set
 
 
 @app.post("/api/predict")
@@ -266,4 +323,12 @@ def api_predict(body: PredictInput):
     except (ValueError, KeyError) as error:
         raise HTTPException(status_code=400, detail=str(error))
     STATE["predict"] = True
+    LAST["predict"] = {"form": body.record, "actual": body.actual, "result": result}
     return result
+
+
+@app.get("/api/predict/last")
+def api_predict_last():
+    """The last prediction, so the Predict page can show it again."""
+    require("predict", "Predict")
+    return LAST["predict"]

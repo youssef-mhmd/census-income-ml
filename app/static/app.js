@@ -316,7 +316,13 @@ const stepOf = (key) => STEPS.find((s) => (s.doneKey || s.id) === key || s.id ==
 
 function isUnlocked(p) { return !p.needs || Boolean(status.done[p.needs]); }
 function isDone(p) { return p.id !== "overview" && Boolean(status.done[p.doneKey || p.id]); }
-function needsText(p) { return `Needs step ${stepOf(p.needs).num}`; }
+// A step that is next in line while the app works through the steps says so,
+// in place of "Needs step N", which would read as if something were missing.
+function queued(p) {
+  const at = status.preparing || (runAllState && runAllState.num);
+  return Boolean(at) && p.num > at;
+}
+function needsText(p) { return queued(p) ? "Coming up" : `Needs step ${stepOf(p.needs).num}`; }
 
 function currentPage() {
   const p = byId[location.hash.slice(1)];
@@ -587,6 +593,10 @@ async function renderPredict(out) {
   out.append(el("div", { class: "skeleton tall" }));
   try {
     if (!predictState.options) predictState.options = await api("/api/predict/options");
+    if (!predictState.result && status.done.predict) {
+      const last = await api("/api/predict/last");
+      predictState = { ...predictState, form: { ...last.form }, result: last.result, actual: last.actual };
+    }
   } catch (err) {
     out.replaceChildren();
     toast(err.message);
@@ -718,7 +728,9 @@ async function renderPredict(out) {
 function renderOverview(out) {
   const f = status.facts || {};
   const runBtn = el("button", { class: "btn", type: "button", onclick: runAll });
-  if (runAllState) {
+  if (status.preparing) {
+    runBtn.replaceChildren(el("span", { class: "spinner" }), `Getting step ${status.preparing} of 7 ready`);
+  } else if (runAllState) {
     const t = el("span", { class: "elapsed" }, `${Math.round((Date.now() - runAllState.started) / 1000)}s`);
     runBtn.replaceChildren(el("span", { class: "spinner" }), `Running step ${runAllState.num} of 7`, t);
     clearInterval(renderOverview.timer);
@@ -729,9 +741,15 @@ function renderOverview(out) {
   } else {
     runBtn.replaceChildren(icon("forward"), isDone(byId.results) ? "Run all steps again" : "Run all steps");
   }
-  runBtn.disabled = Boolean(runAllState) || !status.done.load;
-  setActions(labelled("Training", modeSwitch()), runBtn,
-    "Runs Steps 2 to 6 in order with the missing values filled. Tuned training takes a minute or two, Quick a few seconds.");
+  runBtn.disabled = Boolean(runAllState) || Boolean(status.preparing) || !status.done.load;
+  setActions(labelled("Training", modeSwitch()), runBtn, status.preparing
+    ? "The app runs every step once when it starts, with Quick training, so all 7 are ready. You can run any step again once it has finished."
+    : "Runs Steps 2 to 7 in order with the missing values filled, then predicts for one real person. Tuned training takes a minute or two, Quick a few seconds.");
+
+  if (status.prepare_error) {
+    out.append(el("div", { class: "notice" }, icon("alert"), el("div", {},
+      status.prepare_error, ". Open that step and run it, or press Run all steps.")));
+  }
 
   if (!status.raw_files_present || !status.done.load) {
     out.append(el("div", { class: "notice" }, icon("alert"), el("div", {},
@@ -748,7 +766,9 @@ function renderOverview(out) {
       stat("People in the test set", fmt(best.test_rows))));
   } else if (status.done.load) {
     out.append(emptyCard("No scores yet",
-      "The best model's scores appear here once Steps 5 and 6 have run. Press Run all steps, or open each step from the table below."));
+      status.preparing
+        ? "The app is training the models and scoring them now. The scores appear here in a few seconds."
+        : "The best model's scores appear here once Steps 5 and 6 have run. Press Run all steps, or open each step from the table below."));
   }
 
   const total = f.rows_loaded || 1;
@@ -770,7 +790,7 @@ function renderOverview(out) {
     el("div", { class: "card", style: "padding: 8px 12px" }, el("div", { class: "ledger" }, STEPS.map((s) => {
       const locked = !isUnlocked(s);
       const figure = s.figure(f);
-      const state = running.has(s.id) ? ["running", "Running"] : isDone(s) ? ["done", "Done"] : locked ? ["", needsText(s)] : ["", "Not run"];
+      const state = running.has(s.id) ? ["running", "Running"] : isDone(s) ? ["done", "Done"] : locked ? ["", needsText(s)] : ["", queued(s) ? "Coming up" : "Not run"];
       return el("button", { class: "ledger-row", type: "button", disabled: locked, onclick: () => go(s.id) },
         el("span", { class: "ledger-n" }, String(s.num).padStart(2, "0")),
         el("span", { class: "ledger-name" }, s.title),
@@ -788,6 +808,14 @@ function renderOverview(out) {
         el("p", {}, "The Adult dataset from the UCI Machine Learning Repository, extracted from the 1994 US census by Barry Becker and Ronny Kohavi. 48,842 rows in two files, shared under CC BY 4.0.")))));
 }
 
+// Step 7 in "Run all": predict for one real person from the test set.
+async function samplePrediction() {
+  const ex = await api("/api/predict/example");
+  const result = await api("/api/predict", { method: "POST", body: { record: ex.form, actual: ex.actual } });
+  predictState = { options: predictState.options, form: { ...ex.form }, result, actual: ex.actual };
+  return result;
+}
+
 async function runAll() {
   if (runAllState) return;
   const sequence = [
@@ -796,6 +824,7 @@ async function runAll() {
     ["explore-clean", () => api("/api/explore/clean")],
     ["train", () => api("/api/train", { method: "POST", body: trainOptions() })],
     ["results", () => api("/api/evaluate")],
+    ["predict", samplePrediction],
   ];
   try {
     for (const [id, call] of sequence) {
@@ -839,11 +868,11 @@ function renderTrack() {
     const done = isDone(p);
     const figure = p === OVERVIEW
       ? `${doneCount} of 7 done`
-      : running.has(p.id) ? "Running" : (!locked && p.figure(f)) || (locked ? needsText(p) : "Not run");
+      : running.has(p.id) ? "Running" : (!locked && p.figure(f)) || (locked || queued(p) ? needsText(p) : "Not run");
     const classes = ["stage", p === OVERVIEW && "overview", p.id === current.id && "active", locked && "locked", done && "done", running.has(p.id) && "running"].filter(Boolean).join(" ");
     items.push(el("button", {
       class: classes, type: "button", "aria-current": p.id === current.id ? "page" : null, "aria-disabled": locked ? "true" : null,
-      title: locked ? `Run step ${stepOf(p.needs).num} first` : p.title || "Overview",
+      title: locked ? (queued(p) ? "The app is getting this step ready" : `Run step ${stepOf(p.needs).num} first`) : p.title || "Overview",
       onclick: () => { if (!locked) go(p.id); },
     },
       el("span", { class: "stage-num" }, p === OVERVIEW ? "00" : String(p.num).padStart(2, "0")),
@@ -936,12 +965,38 @@ async function renderPage() {
   else show();
 }
 
+let prepId = null;     // the step page the start-up run is on
+let pageReady = false; // true once the first page has been drawn
+let prepTimer = null;
+
 async function refreshStatus() {
+  const before = status.preparing || null;
   status = await api("/api/status");
+  followPreparation(before);
   // Re-running a step clears the results of later steps on the server.
   for (const p of STEPS) if (cache[p.id] && !isDone(p)) delete cache[p.id];
   if (!status.done.train) predictState = { options: null, form: null, result: null, actual: null };
   renderTrack();
+}
+
+// While the app runs every step on start, show that step as running and check
+// again every second. When a step finishes, redraw the page if it was waiting.
+function followPreparation(before) {
+  const now = status.preparing || null;
+  if (prepId) running.delete(prepId);
+  prepId = now ? STEPS.find((s) => s.num === now).id : null;
+  if (prepId) running.add(prepId);
+  if (now && !prepTimer) {
+    prepTimer = setInterval(() => refreshStatus().catch(() => {}), 1000);
+  } else if (!now && prepTimer) {
+    clearInterval(prepTimer);
+    prepTimer = null;
+  }
+  if (before === now || !pageReady) return;
+  const page = currentPage();
+  if (page === OVERVIEW) { if (before) renderPage(); return; }
+  if (location.hash.slice(1) !== page.id) { renderPage(); return; }  // a page that was locked is open now
+  if (page.id === "predict" ? !predictState.result : !cache[page.id]) renderPage();
 }
 
 // ---------- keyboard ----------
@@ -984,4 +1039,5 @@ document.querySelector(".skip").addEventListener("click", (e) => {
     toast("Could not reach the server. Is it running?");
   }
   renderPage();
+  pageReady = true;
 })();

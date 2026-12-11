@@ -82,3 +82,23 @@ def test_data_is_loaded_when_the_app_starts(raw_dir, monkeypatch):
     assert c.get("/api/load").json()["rows"] == 2220
     assert c.get("/api/status").json()["facts"]["rows_loaded"] == 2220
     assert c.get("/api/clean").status_code == 409  # not cleaned yet
+
+
+def test_start_up_run_makes_every_step_ready(client):
+    # what the app does in the background when it starts, after Step 1
+    import threading
+    from app.main import PREPARE, prepare_all
+    client.post("/api/load")
+    prepare_all()
+    st = client.get("/api/status").json()
+    assert all(st["done"].values()), st["done"]
+    assert st["preparing"] is None and st["prepare_error"] is None
+    last = client.get("/api/predict/last").json()
+    assert last["actual"] in {"<=50K", ">50K"} and len(last["result"]["predictions"]) == 2
+    # while it runs, the page cannot start a step that would clash with it
+    PREPARE.update(step=5, thread=threading.Thread(target=lambda: None))
+    try:
+        assert client.post("/api/clean", json={"missing_strategy": "mode"}).status_code == 409
+        assert client.get("/api/status").json()["preparing"] == 5
+    finally:
+        PREPARE.update(step=None, thread=None)

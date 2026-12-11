@@ -22,17 +22,17 @@ Open http://localhost:8000 in your browser.
 
 - `uv sync` installs Python packages into a local `.venv` folder.
 - `uvicorn` starts the web app. Stop it with Ctrl+C.
-- The data is already loaded when the page opens. The first time the app starts, it downloads the two raw files from UCI into `data/raw/` (about 6 MB), then runs Step 1. After that it reads them from disk. The terminal shows `[data]` lines while this happens.
+- Every step is ready when the page opens. The first time the app starts, it downloads the two raw files from UCI into `data/raw/` (about 6 MB). On every start it loads the data (Step 1), then runs Steps 2 to 7 in the background with Quick training and one sample prediction, which takes a few seconds. The step track shows which step it is on, and the terminal shows `[data]` lines. For the tuned models, press Run step 5 with Tuned, or Run all steps.
 - No internet on the first start? Run `uv run python scripts/download_data.py` later, or copy `adult.data` and `adult.test` into `data/raw/` yourself, then restart the app.
 
 If you already cloned it, run `git pull` and then `uv sync` to get the latest version.
 
 ## Moving around the app
 
-- **Overview** is the first page. It shows where the records go (loaded, cleaned, trained on, tested, predicted correctly), the best model's scores and a table of the 7 steps. **Run all steps** runs Steps 2 to 6 in order, with Tuned or Quick training.
+- **Overview** is the first page. It shows where the records go (loaded, cleaned, trained on, tested, predicted correctly), the best model's scores and a table of the 7 steps. **Run all steps** runs Steps 2 to 7 in order, with Tuned or Quick training, and ends with a prediction for one real person.
 - **The step track** across the top has one stage per step, grouped as data (1 to 4), model (5 and 6) and use (7). Each stage shows its key figure, such as `48,842 rows` or `F1 0.684`, so you can see how far the project has got at a glance. A stage that needs an earlier step says which one.
 - **The arrow keys** ← and → move to the previous or next step, and so do the links at the bottom of each page.
-- Steps that only look at the data (1, 2, 4 and 6) run by themselves when you open them. Steps 3 and 5 have options, so they wait for you to press Run.
+- Steps 3 and 5 have options. They run once on start with the defaults (missing values filled, Quick training); change the options and press Run to try others.
 - Results stay after a page refresh. Running a step again clears the steps after it.
 - The button at the top right switches between light and dark.
 - Keyboard: Tab moves through every control with a visible focus ring, and the first Tab offers "Skip to the page".
