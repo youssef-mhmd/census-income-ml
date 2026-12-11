@@ -1,5 +1,7 @@
-// Census Income ML: the web page.
-// Each page calls one API route, and each route runs one step in src/.
+// Census income: the web page.
+// Each step page calls one API route, and each route runs one step module in src/.
+// Navigation: an overview page plus a track of the 7 steps across the top.
+// The arrow keys and the pager at the bottom move between pages.
 
 // ---------- small helpers ----------
 const $ = (sel) => document.querySelector(sel);
@@ -22,32 +24,24 @@ function el(tag, attrs = {}, ...children) {
 const fmt = (n) => Number(n).toLocaleString("en-US");
 const pct = (x, digits = 1) => `${(x * 100).toFixed(digits)}%`;
 
+// One icon set: 24px grid, drawn at 16px with a 1.5 stroke.
 const ICON_PATHS = {
-  play: "M7 5v14l11-7z",
-  refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
-  check: "M5 12.5l4.5 4.5L19 7.5",
   alert: "M12 8v5M12 16.5v.5M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
-  file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6",
-  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
-  sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
-  chart: "M4 20h16M7 16v-4M12 16V7M17 16v-7",
-  brain: "M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1",
-  target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01",
-  wand: "M4 20 15 9M14 4v3M18 6l-2 2M20 10h-3M9 4l.5 1.5L11 6l-1.5.5L9 8l-.5-1.5L7 6l1.5-.5z",
-  lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v10H6z",
-  dot: "M12 12h.01",
+  sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  moon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
 };
 
-function icon(name, cls = "icon") {
+function icon(name) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", name === "play" ? "currentColor" : "none");
+  svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-width", "1.5");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("class", cls);
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(ns, "path");
   path.setAttribute("d", ICON_PATHS[name]);
   svg.append(path);
@@ -74,21 +68,25 @@ function toast(message) {
 }
 
 // ---------- reusable pieces ----------
-function stat(label, value, note) {
+function stat(label, value, note, small = false) {
   return el("div", { class: "stat" },
     el("div", { class: "stat-label" }, label),
-    el("div", { class: "stat-value" }, value),
+    el("div", { class: small ? "stat-value small" : "stat-value" }, value),
     note ? el("div", { class: "stat-note" }, note) : null);
 }
 
-function chip(text, kind = "info") {
-  return el("span", { class: `chip ${kind}` }, text);
+function tag(text, kind = "") {
+  return el("span", { class: `tag ${kind}` }, text);
 }
 
 function section(title, sub, ...content) {
-  return el("section", { class: "section fade-in" },
-    el("div", { class: "section-head" }, el("h2", {}, title), sub ? el("p", {}, sub) : null),
+  return el("section", { class: "section" },
+    el("div", { class: "section-head" }, el("div", {}, el("h2", {}, title), sub ? el("p", {}, sub) : null)),
     ...content);
+}
+
+function notes(items) {
+  return el("div", { class: "card" }, el("ol", { class: "notes" }, items.map((t) => el("li", {}, el("span", {}, t)))));
 }
 
 // Show hidden spaces as dots and "?" as a red marker, so raw problems are visible.
@@ -118,27 +116,29 @@ function rawLegend() {
 function themeColors() {
   const css = getComputedStyle(document.documentElement);
   const v = (name) => css.getPropertyValue(name).trim();
-  return { text: v("--text"), muted: v("--text-2"), grid: v("--border"), surface: v("--surface") };
+  return { text: v("--text"), muted: v("--text-2"), faint: v("--text-3"), grid: v("--hairline"), line: v("--hairline-strong"), surface: v("--surface") };
 }
 
 function themedLayout(fig) {
   const c = themeColors();
   const layout = JSON.parse(JSON.stringify(fig.layout || {}));
+  const axis = (a) => ({ ...a, gridcolor: c.grid, linecolor: c.line, zerolinecolor: c.line,
+    tickfont: { ...((a && a.tickfont) || {}), color: c.muted },
+    title: a && a.title ? { ...(typeof a.title === "string" ? { text: a.title } : a.title), font: { color: c.muted, size: 12 } } : undefined });
   layout.autosize = true;
   layout.font = { ...(layout.font || {}), color: c.text };
-  layout.hoverlabel = { ...(layout.hoverlabel || {}), bgcolor: c.surface, bordercolor: c.grid, font: { color: c.text } };
+  layout.hoverlabel = { ...(layout.hoverlabel || {}), bgcolor: c.surface, bordercolor: c.line, font: { color: c.text, family: "IBM Plex Sans, sans-serif" } };
   if (layout.title) layout.title.font = { ...(layout.title.font || {}), color: c.text };
+  if (layout.legend) layout.legend.font = { ...(layout.legend.font || {}), color: c.muted };
   for (const key of Object.keys(layout)) {
-    if (/^[xy]axis\d*$/.test(key)) {
-      layout[key] = { ...layout[key], gridcolor: c.grid, linecolor: c.grid, tickfont: { color: c.muted } };
-    }
+    if (/^[xy]axis\d*$/.test(key)) layout[key] = axis(layout[key]);
   }
   const cartesian = (fig.data || []).some((tr) => tr.type !== "pie");
   if (cartesian && !Object.keys(layout).some((k) => /^[xy]axis/.test(k))) {
-    layout.xaxis = { gridcolor: c.grid, linecolor: c.grid, tickfont: { color: c.muted } };
-    layout.yaxis = { gridcolor: c.grid, linecolor: c.grid, tickfont: { color: c.muted } };
+    layout.xaxis = axis({});
+    layout.yaxis = axis({});
   }
-  (layout.annotations || []).forEach((a) => (a.font = { ...(a.font || {}), color: c.muted, size: 12.5 }));
+  (layout.annotations || []).forEach((a) => (a.font = { ...(a.font || {}), color: c.muted, size: 12 }));
   return layout;
 }
 
@@ -158,100 +158,136 @@ function redrawCharts() {
   document.querySelectorAll(".chart").forEach((node) => node._fig && drawChart(node, node._fig));
 }
 
+// ---------- state ----------
+let status = { done: {}, facts: {} };
+const cache = {};          // the last result of each step page
+const running = new Set(); // pages whose step is running now
+let runAllState = null;    // set while "Run all steps" works through the steps
+
+const MODEL_INFO = {
+  logreg: { name: "Logistic Regression", color: "#8E8E96" },
+  rf: { name: "Random Forest", color: "#1A9583" },
+};
+const trainChoice = { models: ["logreg", "rf"], tune: true };
+function trainOptions() { return { models: [...trainChoice.models], tune: trainChoice.tune }; }
+
+let predictState = { options: null, form: null, result: null, actual: null };
+
 // ---------- pages ----------
-const PAGES = [
+const OVERVIEW = { id: "overview", short: "Overview" };
+
+const STEPS = [
   {
-    id: "load", num: 1, title: "Load the raw data", sub: "Read the two raw files",
-    desc: "Step 1. Read adult.data and adult.test exactly as downloaded and combine them into one table. Nothing is cleaned yet.",
-    intro: { icon: "file", heading: "What this step does", points: [
-      "Reads both UCI files, which have no header row, and names the 15 columns.",
-      "Skips the junk first line of adult.test.",
-      "Stacks the two files into one table and records which file each row came from.",
-      "Changes nothing else, so Step 2 can see every problem."] },
+    id: "load", num: 1, short: "Load", title: "Load the raw data", auto: true,
+    desc: "Read adult.data and adult.test exactly as downloaded and stack them into one table. The app does this when it starts, so the data is already here.",
+    about: [
+      "Reads both UCI files, which have no header row, and names the 15 columns",
+      "Skips the junk first line of adult.test",
+      "Stacks the two files into one table and records which file each row came from",
+      "Changes nothing else, so Step 2 can see every problem"],
+    figure: (f) => f.rows_loaded == null ? null : `${fmt(f.rows_loaded)} rows`,
+    fetch: () => api("/api/load"),
     run: () => api("/api/load", { method: "POST" }),
     render: renderLoad,
   },
   {
-    id: "raw", num: 2, title: "Explore the raw data", sub: "Find the data problems", needs: "load", doneKey: "explore_raw",
-    desc: "Step 2. Measure and chart every data quality problem before changing anything.",
-    intro: { icon: "search", heading: "What this step does", points: [
-      "Counts missing values, hidden spaces, duplicates, outliers and inconsistent labels.",
-      "Charts the distributions of the numeric columns and the top categories.",
-      "Leaves the data untouched: this is only a look."] },
+    id: "raw", num: 2, short: "Raw data", title: "Explore the raw data", needs: "load", doneKey: "explore_raw", auto: true,
+    desc: "Measure and chart every data quality problem before changing anything. This step only looks, so it runs as soon as you open it.",
+    about: [
+      "Counts missing values, hidden spaces, duplicates, outliers and inconsistent labels",
+      "Charts the distributions of the numeric columns and the most common categories",
+      "Leaves the data untouched"],
+    figure: (f) => f.problems == null ? null : `${f.problems} problems`,
+    fetch: () => api("/api/explore/raw"),
     run: () => api("/api/explore/raw"),
     render: renderRaw,
   },
   {
-    id: "clean", num: 3, title: "Clean and preprocess", sub: "Fix every problem", needs: "load",
-    desc: "Step 3. Fix every problem found in Step 2, in 12 actions. Each action shows what it changed.",
-    intro: { icon: "wand", heading: "What this step does", points: [
-      "Strips spaces, turns \"?\" into real missing values and fixes the target labels.",
-      "Removes duplicates and fills missing values.",
-      "Drops redundant columns, caps outliers, reduces skew and groups rare countries."] },
+    id: "clean", num: 3, short: "Clean", title: "Clean and preprocess", needs: "load",
+    desc: "Fix every problem found in Step 2, in 12 actions. Each action shows what it changed and why.",
+    about: [
+      "Strips spaces, turns \"?\" into real missing values and fixes the target labels",
+      "Removes duplicates and fills or drops missing values",
+      "Drops redundant columns, caps outliers, reduces skew and groups rare countries"],
+    figure: (f) => f.rows_clean == null ? null : `${fmt(f.rows_clean)} rows`,
     controls: () => {
       const select = el("select", { id: "strategy", "aria-label": "Missing values" },
-        el("option", { value: "mode" }, "Fill missing with the most frequent value"),
+        el("option", { value: "mode" }, "Fill missing with the most common value"),
         el("option", { value: "drop" }, "Drop rows with missing values"));
       if (cache.clean) select.value = cache.clean.missing_strategy;
       return select;
     },
-    run: () => api("/api/clean", { method: "POST", body: { missing_strategy: $("#strategy").value } }),
+    fetch: () => api("/api/clean"),
+    run: () => api("/api/clean", { method: "POST", body: { missing_strategy: $("#strategy") ? $("#strategy").value : "mode" } }),
     render: renderClean,
   },
   {
-    id: "explore-clean", num: 4, title: "Explore the clean data", sub: "Compare and find patterns", needs: "clean", doneKey: "explore_clean",
-    desc: "Step 4. Compare the clean data with the raw data, then look at who earns more than $50K.",
-    intro: { icon: "chart", heading: "What this step does", points: [
-      "Shows the before and after numbers for missing values, duplicates and labels.",
-      "Shows how the log transform and the capping changed the distributions.",
-      "Charts the share of people earning more than $50K by education, occupation, sex and age."] },
+    id: "explore-clean", num: 4, short: "Clean data", title: "Explore the clean data", needs: "clean", doneKey: "explore_clean", auto: true,
+    desc: "Compare the clean data with the raw data, then look at who earned more than $50K.",
+    about: [
+      "Shows the before and after numbers for missing values, duplicates and labels",
+      "Shows how the log transform and the capping changed the distributions",
+      "Charts the share of people earning more than $50K by education, occupation, sex and age"],
+    figure: (f) => f.findings == null ? null : `${f.findings} findings`,
+    fetch: () => api("/api/explore/clean"),
     run: () => api("/api/explore/clean"),
     render: renderExploreClean,
   },
   {
-    id: "train", num: 5, title: "Train the models", sub: "Logistic Regression and Random Forest", needs: "clean",
-    desc: "Step 5. Split the clean data 80/20, then train two models inside a pipeline that scales and encodes the data.",
-    intro: { icon: "brain", heading: "What this step does", points: [
-      "Keeps 20% of the people aside as a test set that no model sees until Step 6.",
-      "Trains Logistic Regression, a simple and explainable baseline, and Random Forest, which can learn more complex patterns.",
-      "Tries several settings for each model with 5-fold cross-validation and keeps the best one.",
-      "Tuning takes a minute or two on the full data. Quick mode skips it."] },
+    id: "train", num: 5, short: "Train", title: "Train the models", needs: "clean", gapBefore: true,
+    desc: "Split the clean data 80/20, then train Logistic Regression and Random Forest inside a pipeline that scales and encodes the data.",
+    about: [
+      "Keeps 20% of the people aside as a test set that no model sees until Step 6",
+      "Trains Logistic Regression, a simple and explainable baseline, and Random Forest, which can learn more complex patterns",
+      "Tries several settings for each model with 5-fold cross-validation and keeps the best",
+      "Tuning takes a minute or two on the full data, and Quick mode skips it"],
+    figure: (f) => (f.models || []).length ? `${f.models.length} models` : null,
     controls: trainControls,
-    run: async () => {
-      const result = await api("/api/train", { method: "POST", body: trainOptions() });
-      predictState = { options: null, form: null, result: null, actual: null };  // new models
-      return result;
-    },
+    fetch: () => api("/api/train"),
+    run: () => api("/api/train", { method: "POST", body: trainOptions() }),
     render: renderTrain,
   },
   {
-    id: "results", num: 6, title: "Evaluate the results", sub: "Scores, errors and discussion", needs: "train", doneKey: "evaluate",
-    desc: "Step 6. Score both models on the test set, compare them with a simple baseline and discuss what the results mean.",
-    intro: { icon: "target", heading: "What this step does", points: [
-      "Scores each model on people it has never seen: accuracy, precision, recall, F1 and ROC-AUC.",
-      "Compares them with a baseline that always guesses \"<=50K\".",
-      "Shows where the models go wrong, what they learned and whether they work equally well for each group.",
-      "Writes up a discussion of the results."] },
+    id: "results", num: 6, short: "Evaluate", title: "Evaluate the results", needs: "train", doneKey: "evaluate", auto: true,
+    desc: "Score both models on the test set, compare them with a simple baseline and discuss what the results mean.",
+    about: [
+      "Scores each model on people it has never seen: accuracy, precision, recall, F1 and ROC-AUC",
+      "Compares them with a baseline that always guesses \"<=50K\"",
+      "Shows where the models go wrong, what they learned and whether they work equally well for each group"],
+    figure: (f) => f.best ? `F1 ${f.best.f1.toFixed(3)}` : null,
+    fetch: () => api("/api/evaluate"),
     run: () => api("/api/evaluate"),
     render: renderResults,
   },
   {
-    id: "predict", num: 7, title: "Predict", sub: "Try the models on one person", needs: "train",
-    desc: "Step 7. Describe a person and see what each trained model predicts, and why.",
+    id: "predict", num: 7, short: "Predict", title: "Predict", needs: "train", gapBefore: true,
+    desc: "Describe a person and see what each trained model predicts, and why.",
+    about: ["Lets you describe one person and shows what each model predicts and which answers moved it"],
+    figure: () => status.done.predict ? "Tried" : status.done.train ? "Ready" : null,
     custom: renderPredict,
   },
 ];
+const PAGES = [OVERVIEW, ...STEPS];
+const byId = Object.fromEntries(PAGES.map((p) => [p.id, p]));
+const stepOf = (key) => STEPS.find((s) => (s.doneKey || s.id) === key || s.id === key);
 
-let status = { done: {} };
-const cache = {};
+function isUnlocked(p) { return !p.needs || Boolean(status.done[p.needs]); }
+function isDone(p) { return p.id !== "overview" && Boolean(status.done[p.doneKey || p.id]); }
+function needsText(p) { return `Needs step ${stepOf(p.needs).num}`; }
 
+function currentPage() {
+  const p = byId[location.hash.slice(1)];
+  return p && isUnlocked(p) ? p : OVERVIEW;
+}
+
+// ---------- step renderers ----------
 function renderLoad(s, out) {
   out.append(
-    el("div", { class: "stats fade-in" },
+    el("div", { class: "stats" },
       stat("Rows", fmt(s.rows), "both files combined"),
       ...Object.entries(s.rows_per_file).map(([f, n]) => stat(`Rows from ${f}`, fmt(n))),
-      stat("Columns", s.columns, "14 features, the target and the source")),
-    section("First 10 rows, exactly as loaded", "Every text value starts with a hidden space, and missing values are written as \"?\".",
+      stat("Columns", s.columns, "14 features, the target and the source file")),
+    section("The first 10 rows, exactly as loaded", "Every text value starts with a hidden space, and missing values are written as \"?\".",
       el("div", { class: "card" }, rawLegend(), table(s.head))),
     section("Column types", "Text columns are read as text and numbers as integers.",
       el("div", { class: "card" }, table(s.dtypes))));
@@ -260,24 +296,22 @@ function renderLoad(s, out) {
 function renderRaw(r, out) {
   const f = r.figures;
   out.append(
-    section(`${r.problems.length} problems found`, "Each problem is fixed in Step 3.",
-      el("div", { class: "problem-grid" }, r.problems.map((p) =>
-        el("div", { class: "problem" },
-          el("div", { class: "problem-icon" }, icon("alert")),
-          el("div", {}, el("h3", {}, p.problem, chip(fmt(p.count), "bad")), el("p", {}, p.detail)))))),
-    section("Missing values and labels", "\"?\" is counted as missing. Quotes around labels show the hidden spaces and full stops.",
-      el("div", { class: "grid-2" }, chartCard(f.missing), chartCard(f.target_labels))),
+    section(`${r.problems.length} problems found`, "Each one is fixed in Step 3. The figure on the right is how many values or rows it affects.",
+      el("div", { class: "card" }, el("ul", { class: "rows" }, r.problems.map((p) =>
+        el("li", {}, el("h3", {}, p.problem), el("p", {}, p.detail), el("span", { class: "count" }, fmt(p.count))))))),
+    section("Missing values and labels", "\"?\" is counted as missing. Quotes around the labels show the hidden spaces and full stops.",
+      el("div", { class: "grid" }, chartCard(f.missing), chartCard(f.target_labels))),
     section("Numeric columns", "Distributions, outliers and how the numbers relate to each other.",
       chartCard(f.numeric_histograms),
-      el("div", { class: "grid-2" }, chartCard(f.outliers), chartCard(f.correlation))),
+      el("div", { class: "grid" }, chartCard(f.outliers), chartCard(f.correlation))),
     section("Text columns", "The 10 most common values. Red bars are \"?\", the hidden missing values.",
-      el("div", { class: "grid-2" }, chartCard(f.workclass), chartCard(f.occupation)),
-      el("div", { class: "grid-2" }, chartCard(f.native_country))));
+      el("div", { class: "grid" }, chartCard(f.workclass), chartCard(f.occupation)),
+      chartCard(f.native_country)));
 }
 
 function renderClean(r, out) {
   const removed = r.rows_before - r.rows_after;
-  const tabs = el("div", { class: "segmented" });
+  const tabs = el("div", { class: "segmented", role: "group", "aria-label": "Rows to show" });
   const tableBox = el("div");
   const showTab = (which) => {
     tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === which));
@@ -290,17 +324,17 @@ function renderClean(r, out) {
   showTab("after");
 
   out.append(
-    el("div", { class: "stats fade-in" },
+    el("div", { class: "stats" },
       stat("Rows before", fmt(r.rows_before)),
-      stat("Rows after", fmt(r.rows_after), chip(`${fmt(removed)} removed`, removed ? "bad" : "good")),
+      stat("Rows after", fmt(r.rows_after), `${fmt(removed)} removed`),
       stat("Columns after", r.columns_after, "13 features and the target"),
       stat("Cleaning actions", r.report.length, r.missing_strategy === "mode" ? "missing values filled" : "missing rows dropped")),
-    section("Cleaning report", "The actions run in this order. The number on the right is how many values or rows each one changed.",
-      el("div", { class: "card" }, el("ol", { class: "timeline" }, r.report.map((a) =>
+    section("Cleaning report", "The actions run in this order. The figure on the right is how many values or rows each one changed.",
+      el("div", { class: "card" }, el("ol", { class: "steps-list" }, r.report.map((a) =>
         el("li", {},
-          el("span", { class: "t-num" }, a.step),
-          el("div", {}, el("h3", {}, a.action), el("p", {}, a.why), a.detail ? el("div", { class: "t-detail" }, a.detail) : null),
-          chip(fmt(a.changed), "info")))))),
+          el("span", { class: "n" }, String(a.step).padStart(2, "0")),
+          el("div", {}, el("h3", {}, a.action), el("p", {}, a.why), a.detail ? el("div", { class: "detail" }, a.detail) : null),
+          el("span", { class: "count" }, fmt(a.changed))))))),
     section("The first 5 rows, before and after", "Switch between the raw rows and the clean rows.",
       el("div", { class: "card" },
         el("div", { class: "card-head" }, el("p", { class: "card-sub" }, "Raw rows come from Step 1. Clean rows are the result of the actions above."), tabs),
@@ -312,32 +346,21 @@ function renderExploreClean(r, out) {
   const by = Object.fromEntries(r.comparison.map((c) => [c.check, c]));
   const delta = (c) => {
     const d = c.after - c.before;
-    return chip(d === 0 ? "no change" : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`, d < 0 ? "good" : "info");
+    return d === 0 ? `no change from ${fmt(c.before)}` : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))} from ${fmt(c.before)}`;
   };
   out.append(
-    el("div", { class: "stats fade-in" },
-      ...["Missing values", "Duplicate rows", "Target labels", "Rows"].map((k) =>
-        stat(k, fmt(by[k].after), el("span", {}, delta(by[k]), ` from ${fmt(by[k].before)}`)))),
-    section("What the data tells us", "Patterns found in the clean data.",
-      el("div", { class: "card" }, el("ul", { class: "insights" },
-        r.insights.map((t) => el("li", {}, icon("sparkle"), el("span", {}, t)))))),
-    section("Before and after cleaning", "Red is the raw data and green is the clean data.",
-      el("div", { class: "grid-2" }, chartCard(f.before_after), chartCard(f.target_balance)),
-      el("div", { class: "grid-2" }, chartCard(f.skew_fix), chartCard(f.hours))),
-    section("Who earns more than $50K?", "The share of people earning more than $50K in each group. Hover over a bar to see how many people it covers.",
-      el("div", { class: "grid-2" }, chartCard(f.by_education), chartCard(f.by_age)),
-      el("div", { class: "grid-2" }, chartCard(f.by_occupation), chartCard(f.by_sex)),
-      el("div", { class: "grid-2" }, chartCard(f.correlation, "span-2"))));
+    el("div", { class: "stats" },
+      ...["Missing values", "Duplicate rows", "Target labels", "Rows"].map((k) => stat(k, fmt(by[k].after), delta(by[k])))),
+    section("What the clean data shows", "Patterns found in the clean data, worked out from the numbers.", notes(r.insights)),
+    section("Before and after cleaning", "Grey is the raw data and teal is the clean data.",
+      chartCard(f.before_after),
+      el("div", { class: "grid" }, chartCard(f.target_balance), chartCard(f.hours)),
+      chartCard(f.skew_fix)),
+    section("Who earned more than $50K", "The share of people earning more than $50K in each group. The highest group is in teal. Hover over a bar to see how many people it covers.",
+      el("div", { class: "grid" }, chartCard(f.by_education), chartCard(f.by_age)),
+      el("div", { class: "grid" }, chartCard(f.by_occupation), chartCard(f.by_sex)),
+      chartCard(f.correlation)));
 }
-
-// ---------- Step 5 ----------
-const MODEL_INFO = {
-  logreg: { name: "Logistic Regression", color: "#3E63DD" },
-  rf: { name: "Random Forest", color: "#12A594" },
-};
-const trainChoice = { models: ["logreg", "rf"], tune: true };
-
-function trainOptions() { return { models: [...trainChoice.models], tune: trainChoice.tune }; }
 
 function trainControls() {
   const toggles = el("div", { class: "toggles", role: "group", "aria-label": "Models" });
@@ -345,21 +368,22 @@ function trainControls() {
     const box = el("input", { type: "checkbox", value: key });
     box.checked = trainChoice.models.includes(key);
     box.addEventListener("change", () => {
-      trainChoice.models = Object.keys(MODEL_INFO).filter((k) =>
-        toggles.querySelector(`input[value="${k}"]`).checked);
+      trainChoice.models = Object.keys(MODEL_INFO).filter((k) => toggles.querySelector(`input[value="${k}"]`).checked);
     });
-    toggles.append(el("label", { class: "toggle" }, box, el("span", { class: "dot", style: `background:${info.color}` }), info.name));
+    toggles.append(el("label", { class: "toggle" }, box, info.name));
   }
+  return el("div", { class: "controls" }, toggles, modeSwitch());
+}
+
+function modeSwitch() {
   const mode = el("div", { class: "segmented", role: "group", "aria-label": "Tuning" });
-  const setMode = (tune) => {
-    trainChoice.tune = tune;
-    mode.querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b.dataset.tune === "1") === tune));
-  };
+  const paint = () => mode.querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b.dataset.tune === "1") === trainChoice.tune));
+  const set = (tune) => { trainChoice.tune = tune; paint(); };
   mode.append(
-    el("button", { type: "button", "data-tune": "1", onclick: () => setMode(true) }, "Tuned"),
-    el("button", { type: "button", "data-tune": "0", onclick: () => setMode(false) }, "Quick"));
-  setMode(trainChoice.tune);
-  return el("div", { class: "controls" }, toggles, mode);
+    el("button", { type: "button", "data-tune": "1", title: "Tries several settings with cross-validation", onclick: () => set(true) }, "Tuned"),
+    el("button", { type: "button", "data-tune": "0", title: "Fits each model once with default settings", onclick: () => set(false) }, "Quick"));
+  paint();
+  return mode;
 }
 
 function renderTrain(r, out) {
@@ -374,46 +398,45 @@ function renderTrain(r, out) {
       : ["Tuning skipped", "Quick mode fits each model once with sensible default settings."],
   ];
   out.append(
-    el("div", { class: "stats fade-in" },
+    el("div", { class: "stats" },
       stat("Training rows", fmt(s.train_rows), "80% of the clean data"),
       stat("Test rows", fmt(s.test_rows), "kept aside until Step 6"),
       stat("Earn more than $50K", pct(s.train_positive_share), "the same share in both parts"),
-      stat("Models trained", r.summary.length, s.tuned ? chip("tuned", "good") : chip("quick mode", "info"))),
+      stat("Models trained", r.summary.length, s.tuned ? "tuned" : "quick mode")),
     section("Models trained", "Each model is saved with the cleaning settings, so it can predict on new people later.",
       el("div", { class: "model-grid" }, r.summary.map((m) =>
-        el("div", { class: "card model-card" },
+        el("div", { class: "card" },
           el("div", { class: "model-head" },
-            el("span", { class: "dot", style: `background:${MODEL_INFO[m.key].color}` }),
+            el("span", { class: "swatch", style: `background:${MODEL_INFO[m.key].color}` }),
             el("h3", {}, m.name),
-            chip(`${m.seconds}s`, "info")),
+            tag(`${m.seconds}s`)),
           el("p", { class: "card-sub" }, m.why),
           el("dl", { class: "kv" },
             el("dt", {}, "Settings kept"), el("dd", {}, m.settings),
             el("dt", {}, "Mean F1 in cross-validation"), el("dd", {}, m.cv_f1 === null ? "not tuned" : `${m.cv_f1.toFixed(3)} ± ${m.cv_f1_std.toFixed(3)}`),
             el("dt", {}, "Settings tried"), el("dd", {}, String(m.combinations)),
-            el("dt", {}, "Saved to"), el("dd", {}, el("code", {}, `models/${m.key}.joblib`))))))),
+            el("dt", {}, "Saved to"), el("dd", {}, `models/${m.key}.joblib`)))))),
     section("How the training works", "The same pipeline is used for both models. Every part of it is fitted on the training rows only.",
-      el("div", { class: "card" }, el("ol", { class: "timeline" }, steps.map(([title, text], i) =>
-        el("li", {}, el("span", { class: "t-num" }, i + 1), el("div", {}, el("h3", {}, title), el("p", {}, text))))))),
+      el("div", { class: "card" }, el("ol", { class: "steps-list" }, steps.map(([title, text], i) =>
+        el("li", {}, el("span", { class: "n" }, String(i + 1).padStart(2, "0")), el("div", {}, el("h3", {}, title), el("p", {}, text))))))),
     r.figures.cv_results
       ? section("Tuning results", "The F1 score of every setting tried. The thin line on each bar shows how much it varied between the 5 parts.",
           chartCard(r.figures.cv_results),
-          el("div", { class: "grid-2" }, chartCard(r.figures.overfit), el("div", { class: "card explain" },
+          el("div", { class: "grid wide-left" }, chartCard(r.figures.overfit), el("div", { class: "card explain" },
             el("h3", { class: "card-title" }, "Reading this chart"),
-            el("p", {}, "The light bar is the score on the data the model trained on, and the dark bar is the score on the part it did not see."),
-            el("p", {}, "When the light bar is much higher, the model has memorised the training data instead of learning patterns that carry over to new people. This is called overfitting."))))
+            el("p", {}, "The grey bar is the score on the data the model trained on, and the teal bar is the score on the part it did not see."),
+            el("p", {}, "When the grey bar is much higher, the model has memorised the training data instead of learning patterns that carry over to new people. This is called overfitting."))))
       : null);
 }
 
-// ---------- Step 6 ----------
 const METRIC_LABELS = [["accuracy", "Accuracy"], ["precision", "Precision"], ["recall", "Recall"], ["f1", "F1"], ["roc_auc", "ROC-AUC"]];
 
 function metricsTable(r) {
   const rows = [r.baseline, ...r.results];
   return el("div", { class: "table-wrap plain" }, el("table", {},
-    el("thead", {}, el("tr", {}, el("th", {}, "Model"), METRIC_LABELS.map(([, l]) => el("th", {}, l)))),
+    el("thead", {}, el("tr", {}, el("th", {}, "Model"), METRIC_LABELS.map(([, l]) => el("th", { class: "num" }, l)))),
     el("tbody", {}, rows.map((row) => el("tr", { class: row.key === r.best ? "best" : null },
-      el("td", {}, row.key === "baseline" ? el("span", { class: "muted" }, row.name) : row.name, row.key === r.best ? chip("best", "good") : null),
+      el("td", {}, row.key === "baseline" ? el("span", { class: "muted" }, row.name) : row.name, row.key === r.best ? tag("best", "info") : null),
       METRIC_LABELS.map(([k]) => el("td", { class: "num" }, row[k].toFixed(3))))))));
 }
 
@@ -425,37 +448,33 @@ function renderResults(r, out) {
     "Predicted >50K": pct(g.predicted_share), Recall: pct(g.recall), Precision: pct(g.precision),
   }));
   out.append(
-    el("div", { class: "stats fade-in" },
-      stat("Best model", best.name, chip(`F1 ${best.f1.toFixed(3)}`, "good")),
+    el("div", { class: "stats" },
+      stat("Best model", best.name, `F1 ${best.f1.toFixed(3)}`, true),
       stat("Accuracy", pct(best.accuracy), `the baseline gets ${pct(r.baseline.accuracy)}`),
       stat("Recall", pct(best.recall), "of the people earning >$50K are found"),
       stat("Precision", pct(best.precision), "of its >$50K predictions are right"),
       stat("ROC-AUC", best.roc_auc.toFixed(3), "0.5 is a coin flip, 1 is perfect")),
-    section("Discussion", `What the results mean, worked out from the numbers on ${fmt(r.test_rows)} people the models never saw.`,
-      el("div", { class: "card" }, el("ul", { class: "insights" },
-        r.discussion.map((t) => el("li", {}, icon("sparkle"), el("span", {}, t)))))),
+    section("Discussion", `What the results mean, worked out from the numbers on ${fmt(r.test_rows)} people the models never saw.`, notes(r.discussion)),
     section("Scores on the test set", "Accuracy alone is misleading here, because always guessing \"<=50K\" is right most of the time. F1 balances precision and recall.",
       el("div", { class: "card" }, metricsTable(r)),
-      el("div", { class: "grid-2" }, chartCard(f.metrics), chartCard(f.roc))),
+      el("div", { class: "grid" }, chartCard(f.metrics), chartCard(f.roc))),
     section("Where the models go wrong", "Rows are the real answer and columns are the prediction. The top right box counts false alarms and the bottom left box counts the people the model missed.",
-      el("div", { class: "grid-2" }, ...Object.keys(r.confusion).map((k) => chartCard(f[`cm_${k}`])))),
+      el("div", { class: "grid" }, ...Object.keys(r.confusion).map((k) => chartCard(f[`cm_${k}`])))),
     section("Choosing the threshold", "The model gives a probability, and 0.5 turns it into a yes or no. A higher threshold means fewer false alarms but more people missed.",
       chartCard(f.threshold)),
     (f.importance || f.coefficients)
       ? section("What the models learned", "The features each model relies on most.",
-          el("div", { class: "grid-2" }, f.importance ? chartCard(f.importance) : null, f.coefficients ? chartCard(f.coefficients) : null))
+          el("div", { class: "grid" }, f.importance ? chartCard(f.importance) : null, f.coefficients ? chartCard(f.coefficients) : null))
       : null,
-    section("Does it work equally well for every group?", `How ${r.best_name} does for each sex and race group with at least 30 people in the test set.`,
+    section("Does it work equally well for every group", `How ${r.best_name} does for each sex and race group with at least 30 people in the test set.`,
       chartCard(f.groups),
       el("div", { class: "card" }, table(groupRows))));
 }
 
 // ---------- Step 7 ----------
-let predictState = { options: null, form: null, result: null, actual: null };
-
 async function renderPredict(out) {
   const actions = $("#header-actions");
-  const exampleBtn = el("button", { class: "btn secondary", type: "button" }, icon("sparkle"), "Fill with a real person");
+  const exampleBtn = el("button", { class: "btn secondary", type: "button" }, "Fill with a real person");
   actions.replaceChildren(exampleBtn);
   out.append(el("div", { class: "skeleton tall" }));
   try {
@@ -472,12 +491,9 @@ async function renderPredict(out) {
   const inputs = {};
   for (const f of opts.fields) {
     const id = `f-${f.name}`;
-    let input;
-    if (f.type === "select") {
-      input = el("select", { id, name: f.name }, f.choices.map((c) => el("option", { value: c }, c)));
-    } else {
-      input = el("input", { id, name: f.name, type: "number", min: f.min, max: f.max, step: f.step, required: true });
-    }
+    const input = f.type === "select"
+      ? el("select", { id, name: f.name }, f.choices.map((c) => el("option", { value: c }, c)))
+      : el("input", { id, name: f.name, type: "number", min: f.min, max: f.max, step: f.step, required: true });
     input.value = predictState.form[f.name];
     input.addEventListener("input", () => {
       predictState.form[f.name] = input.value;
@@ -492,8 +508,8 @@ async function renderPredict(out) {
 
   const resultBox = el("div", { class: "result-col" });
   const preparedBox = el("div");
-  const predictBtn = el("button", { class: "btn", type: "submit" }, icon("play"), "Predict");
-  const resetBtn = el("button", { class: "btn secondary", type: "button" }, icon("refresh"), "Reset");
+  const predictBtn = el("button", { class: "btn", type: "submit" }, "Predict");
+  const resetBtn = el("button", { class: "btn secondary", type: "button" }, "Reset");
   form.append(el("div", { class: "form-actions" }, predictBtn, resetBtn));
 
   const fill = (values) => {
@@ -507,29 +523,28 @@ async function renderPredict(out) {
     const res = predictState.result;
     if (!res) {
       resultBox.replaceChildren(el("div", { class: "card result-empty" },
-        el("div", { class: "intro-art small" }, icon("target")),
         el("h3", {}, "No prediction yet"),
-        el("p", {}, "Describe a person on the left and press Predict, or fill the form with a real person from the test set.")));
+        el("p", {}, "Describe a person and press Predict, or fill the form with a real person from the test set.")));
       preparedBox.replaceChildren();
       return;
     }
     const actual = predictState.actual;
     resultBox.replaceChildren(
-      actual ? el("div", { class: "card actual" }, el("span", {}, "This is a real person from the test set. Their real income is"), chip(actual === ">50K" ? "more than $50K" : "$50K or less", "info")) : null,
+      actual ? el("div", { class: "card actual" }, el("span", {}, "A real person from the test set. Their real income was"), el("strong", {}, actual === ">50K" ? "more than $50K" : "$50K or less")) : null,
       ...res.predictions.map((p) => {
         const high = p.label === ">50K";
         const right = actual ? p.label === actual : null;
-        return el("div", { class: "card result-card fade-in" },
+        return el("div", { class: "card result-card" },
           el("div", { class: "model-head" },
-            el("span", { class: "dot", style: `background:${MODEL_INFO[p.key].color}` }),
+            el("span", { class: "swatch", style: `background:${MODEL_INFO[p.key].color}` }),
             el("h3", {}, p.name),
-            right === null ? null : chip(right ? "correct" : "wrong", right ? "good" : "bad")),
+            right === null ? null : tag(right ? "correct" : "wrong", right ? "good" : "bad")),
           el("div", { class: "prob" }, pct(p.probability, 0)),
           el("div", { class: "prob-label" }, "chance of earning more than $50K"),
-          el("div", { class: "meter", role: "img", "aria-label": `${pct(p.probability, 0)}` },
-            el("div", { class: "meter-fill", style: `width:${(p.probability * 100).toFixed(1)}%;background:${MODEL_INFO[p.key].color}` }),
+          el("div", { class: "meter", role: "img", "aria-label": pct(p.probability, 0) },
+            el("div", { class: `meter-fill${high ? " high" : ""}`, style: `transform:scaleX(${p.probability.toFixed(3)})` }),
             el("div", { class: "meter-mark", title: "0.5 threshold" })),
-          el("div", { class: "verdict" }, "Prediction: ", chip(high ? "more than $50K" : "$50K or less", high ? "good" : "info")),
+          el("div", { class: "verdict" }, "Prediction: ", el("strong", {}, high ? "more than $50K" : "$50K or less")),
           p.reasons && p.reasons.length
             ? el("div", { class: "reasons" },
                 el("h4", {}, "What moved this prediction"),
@@ -539,15 +554,14 @@ async function renderPredict(out) {
                   el("span", { class: "reason-effect" }, `${x.effect > 0 ? "+" : "−"}${Math.abs(x.effect).toFixed(2)}`)))))
             : null);
       }));
-    const prepared = res.prepared;
     preparedBox.replaceChildren(section("What the model receives",
       "The form values after the same cleaning as Step 3: education becomes a number, hours are capped, capital amounts go through log(1 + x) and rare countries become \"Other\".",
-      el("div", { class: "card" }, table([prepared]))));
+      el("div", { class: "card" }, table([res.prepared]))));
   };
 
   const doPredict = async () => {
     predictBtn.disabled = true;
-    predictBtn.replaceChildren(el("span", { class: "spinner" }), "Predicting...");
+    predictBtn.replaceChildren(el("span", { class: "spinner" }), "Predicting");
     try {
       predictState.result = await api("/api/predict", { method: "POST", body: { record: { ...predictState.form } } });
       await refreshStatus();
@@ -556,7 +570,7 @@ async function renderPredict(out) {
       toast(err.message);
     } finally {
       predictBtn.disabled = false;
-      predictBtn.replaceChildren(icon("play"), "Predict");
+      predictBtn.replaceChildren("Predict");
     }
   };
 
@@ -582,7 +596,7 @@ async function renderPredict(out) {
 
   showResult();
   out.replaceChildren(
-    el("div", { class: "predict-layout fade-in" },
+    el("div", { class: "predict-layout" },
       el("div", { class: "card" },
         el("h2", { class: "card-title" }, "About the person"),
         el("p", { class: "card-sub" }, "Change any value, then press Predict. Every field starts at the most common value in the data."),
@@ -591,116 +605,244 @@ async function renderPredict(out) {
     preparedBox);
 }
 
-// ---------- page shell ----------
-function isBuilt(p) { return typeof p.run === "function" || typeof p.custom === "function"; }
-function isUnlocked(p) { return isBuilt(p) && (!p.needs || status.done[p.needs]); }
-function isDone(p) { return Boolean(status.done[p.doneKey || p.id]); }
+// ---------- overview ----------
+function renderOverview(out) {
+  const f = status.facts || {};
+  const actions = $("#header-actions");
+  const runBtn = el("button", { class: "btn", type: "button", onclick: runAll });
+  if (runAllState) runBtn.replaceChildren(el("span", { class: "spinner" }), `Running step ${runAllState.num} of 7`);
+  else runBtn.replaceChildren(isDone(byId.results) ? "Run all again" : "Run all steps");
+  runBtn.disabled = Boolean(runAllState) || !status.done.load;
+  actions.replaceChildren(modeSwitch(), runBtn);
 
-function currentPage() {
-  const p = PAGES.find((x) => x.id === location.hash.slice(1));
-  return p && isUnlocked(p) ? p : PAGES[0];
+  if (!status.raw_files_present || !status.done.load) {
+    out.append(el("div", { class: "notice" }, icon("alert"), el("div", {},
+      "The raw data could not be downloaded when the app started. In the project folder, run ",
+      el("code", {}, "uv run python scripts/download_data.py"), ", then restart the app.")));
+  }
+
+  const best = f.best;
+  if (best) {
+    out.append(el("div", { class: "stats" },
+      stat("Best model", best.name, null, true),
+      stat("F1 on the test set", best.f1.toFixed(3)),
+      stat("Accuracy", pct(best.accuracy), `the baseline gets ${pct(best.baseline_accuracy)}`),
+      stat("People in the test set", fmt(best.test_rows))));
+  }
+
+  const total = f.rows_loaded || 1;
+  const flow = [
+    ["Loaded from the raw files", "Step 1, adult.data and adult.test", f.rows_loaded],
+    ["Left after cleaning", "Step 3, duplicates removed", f.rows_clean],
+    ["Used to train the models", "Step 5, 80% of the clean rows", f.train_rows],
+    ["Kept aside to test them", "Step 5, 20% of the clean rows", f.test_rows],
+    ["Predicted correctly", best ? `Step 6, by ${best.name}` : "Step 6, by the best model", best ? best.correct : null],
+  ];
+  out.append(section("Where the records go", "How many of the census records reach each stage of the project.",
+    el("div", { class: "card" }, el("div", { class: "flow" }, flow.map(([label, sub, n], i) =>
+      el("div", { class: `flow-row${i === flow.length - 1 ? " result" : ""}` },
+        el("div", { class: "flow-label" }, label, el("span", {}, sub)),
+        el("div", { class: "flow-bar" }, el("div", { class: "flow-fill", style: `transform:scaleX(${n == null ? 0 : (n / total).toFixed(4)})` })),
+        n == null ? el("div", { class: "flow-value empty" }, "Not run yet") : el("div", { class: "flow-value" }, fmt(n))))))));
+
+  out.append(section("The seven steps", "Each step is one page. Open one to see what it did and why.",
+    el("div", { class: "card", style: "padding: 8px 12px" }, el("div", { class: "ledger" }, STEPS.map((s) => {
+      const locked = !isUnlocked(s);
+      const figure = s.figure(f);
+      const state = running.has(s.id) ? ["running", "Running"] : isDone(s) ? ["done", "Done"] : locked ? ["", needsText(s)] : ["", "Not run"];
+      return el("button", { class: "ledger-row", type: "button", disabled: locked, onclick: () => go(s.id) },
+        el("span", { class: "ledger-n" }, String(s.num).padStart(2, "0")),
+        el("span", { class: "ledger-name" }, s.title),
+        el("span", { class: "ledger-what" }, s.about ? s.about[0] : s.desc),
+        el("span", { class: "ledger-figure" }, figure || ""),
+        el("span", { class: `ledger-state ${state[0]}` }, state[1]));
+    })))));
+
+  out.append(section("About the data", null,
+    el("div", { class: "card about" },
+      el("div", {}, el("h2", {}, "The question"),
+        el("p", {}, "Can we predict from a person's census answers whether they earned more than $50K a year? Each person is one row with 14 answers such as age, education, occupation and hours worked.")),
+      el("div", {}, el("h2", {}, "The source"),
+        el("p", {}, "The Adult dataset from the UCI Machine Learning Repository, extracted from the 1994 US census by Barry Becker and Ronny Kohavi. 48,842 rows in two files, shared under CC BY 4.0.")))));
 }
 
-function renderNav() {
+async function runAll() {
+  if (runAllState) return;
+  const sequence = [
+    ["raw", () => api("/api/explore/raw")],
+    ["clean", () => api("/api/clean", { method: "POST", body: { missing_strategy: (cache.clean && cache.clean.missing_strategy) || "mode" } })],
+    ["explore-clean", () => api("/api/explore/clean")],
+    ["train", () => api("/api/train", { method: "POST", body: trainOptions() })],
+    ["results", () => api("/api/evaluate")],
+  ];
+  try {
+    for (const [id, call] of sequence) {
+      runAllState = { num: byId[id].num };
+      running.add(id);
+      refreshView();
+      try {
+        cache[id] = await call();
+        if (id === "train") predictState = { options: null, form: null, result: null, actual: null };
+      } finally {
+        running.delete(id);
+      }
+      await refreshStatus();
+    }
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    runAllState = null;
+    await refreshStatus().catch(() => {});
+    refreshView();
+  }
+}
+
+// Re-render the overview while "Run all" moves on; on step pages only the track changes.
+function refreshView() {
+  renderTrack();
+  if (currentPage() === OVERVIEW) renderPage();
+}
+
+// ---------- the page shell ----------
+function go(id) { location.hash = id; }
+
+function renderTrack() {
   const current = currentPage();
-  const doneCount = PAGES.filter(isDone).length;
-  $("#progress-text").textContent = `${doneCount} of ${PAGES.length} steps`;
-  $("#progress-fill").style.width = `${(doneCount / PAGES.length) * 100}%`;
-  $("#nav").replaceChildren(...PAGES.map((p) => {
+  const f = status.facts || {};
+  const doneCount = STEPS.filter(isDone).length;
+  const items = [];
+  for (const p of PAGES) {
+    if (p.gapBefore) items.push(el("span", { class: "track-gap", "aria-hidden": "true" }));
     const locked = !isUnlocked(p);
     const done = isDone(p);
-    const classes = ["nav-item", p.id === current.id && "active", locked && "locked", done && "done"].filter(Boolean).join(" ");
-    const sub = !isBuilt(p) ? p.sub : locked ? "Run the earlier steps first" : p.sub;
-    return el("button", {
-      class: classes, type: "button", "aria-current": p.id === current.id ? "page" : null,
-      onclick: () => { if (!locked) location.hash = p.id; },
+    const figure = p === OVERVIEW
+      ? `${doneCount} of 7 done`
+      : running.has(p.id) ? "Running" : (!locked && p.figure(f)) || (locked ? needsText(p) : "Not run");
+    const classes = ["stage", p === OVERVIEW && "overview", p.id === current.id && "active", locked && "locked", done && "done", running.has(p.id) && "running"].filter(Boolean).join(" ");
+    items.push(el("button", {
+      class: classes, type: "button", "aria-current": p.id === current.id ? "page" : null, "aria-disabled": locked ? "true" : null,
+      title: locked ? `Run step ${stepOf(p.needs).num} first` : p.title || "Overview",
+      onclick: () => { if (!locked) go(p.id); },
     },
-      el("span", { class: "nav-num" }, done ? icon("check") : String(p.num)),
-      el("span", { class: "nav-text" }, el("span", { class: "nav-title" }, p.title), el("span", { class: "nav-sub" }, sub)));
-  }));
+      el("span", { class: "stage-num" }, p === OVERVIEW ? "00" : String(p.num).padStart(2, "0")),
+      el("span", { class: "stage-title" }, p.short),
+      el("span", { class: "stage-figure" }, figure)));
+  }
+  $("#track").replaceChildren(...items);
+  const active = $("#track .stage.active");
+  if (active && active.scrollIntoView) active.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
-function introCard(p) {
-  return el("div", { class: "card intro fade-in" },
-    el("div", {},
-      el("h2", {}, p.intro.heading),
-      el("ul", {}, p.intro.points.map((t) => el("li", {}, icon("check"), el("span", {}, t))))),
-    el("div", { class: "intro-art" }, icon(p.intro.icon)));
+function renderPager() {
+  const current = currentPage();
+  const i = PAGES.indexOf(current);
+  const link = (p, cls, label) => {
+    if (!p) return null;
+    const locked = !isUnlocked(p);
+    return el("a", { class: `${cls}${locked ? " disabled" : ""}`, href: locked ? null : `#${p.id}`, "aria-disabled": locked ? "true" : null },
+      el("span", {}, locked ? needsText(p) : label),
+      p === OVERVIEW ? "Overview" : `${p.num}. ${p.title}`);
+  };
+  $("#pager").replaceChildren(...[link(PAGES[i - 1], "prev", "Previous"), link(PAGES[i + 1], "next", "Next")].filter(Boolean));
 }
 
-function renderPage() {
+function aboutCard(p) {
+  return el("div", { class: "card" },
+    el("h2", { class: "card-title" }, "What this step does"),
+    el("ul", { class: "about-list" }, p.about.map((t) => el("li", {}, t))));
+}
+
+async function renderPage() {
   const p = currentPage();
-  $("#page-title").textContent = p.title;
-  $("#page-desc").textContent = p.desc;
+  $("#page-title").textContent = p === OVERVIEW ? "Who earned more than $50K in 1994" : `${p.num}. ${p.title}`;
+  $("#page-desc").textContent = p === OVERVIEW
+    ? "A course project that takes the raw census files through cleaning, two models and an evaluation, then lets you try the models on one person. Every step is shown with what it did and why."
+    : p.desc;
+  document.title = p === OVERVIEW ? "Census income" : `${p.num}. ${p.title} · Census income`;
   const page = $("#page");
   const out = el("div");
-  page.replaceChildren();
+  page.replaceChildren(out);
+  renderTrack();
+  renderPager();
 
-  if (p.custom) {
-    $("#header-actions").replaceChildren();
-    page.append(out);
-    p.custom(out);
-    renderNav();
-    window.scrollTo({ top: 0 });
-    return;
-  }
+  if (p === OVERVIEW) { renderOverview(out); return; }
+  if (p.custom) { $("#header-actions").replaceChildren(); p.custom(out); return; }
 
-  if (p.id === "load" && !status.raw_files_present) {
-    page.append(el("div", { class: "notice" }, icon("alert"), el("div", {},
-      el("strong", {}, "The raw data files are not downloaded yet. "),
-      "In the project folder, run ", el("code", {}, "uv run python scripts/download_data.py"), ", then press Run.")));
-  }
-
-  const runBtn = el("button", { class: cache[p.id] ? "btn secondary" : "btn", type: "button" });
-  const setLabel = () => runBtn.replaceChildren(icon(cache[p.id] ? "refresh" : "play"), cache[p.id] ? "Run again" : `Run Step ${p.num}`);
+  const runBtn = el("button", { type: "button" });
+  const setLabel = () => {
+    runBtn.className = cache[p.id] ? "btn secondary" : "btn";
+    runBtn.replaceChildren(cache[p.id] ? "Run again" : `Run step ${p.num}`);
+  };
   setLabel();
-  runBtn.addEventListener("click", async () => {
+  const body = el("div");
+  const show = () => {
+    body.replaceChildren();
+    if (cache[p.id]) p.render(cache[p.id], body);
+  };
+
+  const run = async (call) => {
     runBtn.disabled = true;
-    runBtn.replaceChildren(el("span", { class: "spinner" }), "Running...");
-    out.replaceChildren(el("div", { class: "skeleton" }), el("div", { class: "skeleton tall" }));
+    runBtn.replaceChildren(el("span", { class: "spinner" }), "Running");
+    running.add(p.id);
+    renderTrack();
+    if (!cache[p.id]) body.replaceChildren(el("div", { class: "skeleton" }), el("div", { class: "skeleton tall" }));
     try {
-      cache[p.id] = await p.run();
+      const result = await call();
+      cache[p.id] = result;
+      if (p.id === "train") predictState = { options: null, form: null, result: null, actual: null };
       await refreshStatus();
-      out.replaceChildren();
-      p.render(cache[p.id], out);
-      runBtn.className = "btn secondary";
     } catch (err) {
-      out.replaceChildren(cache[p.id] ? "" : introCard(p));
-      if (cache[p.id]) p.render(cache[p.id], out);
       toast(err.message);
     } finally {
+      running.delete(p.id);
       runBtn.disabled = false;
       setLabel();
+      renderTrack();
+      if (currentPage() === p) show();
     }
-  });
+  };
+  runBtn.addEventListener("click", () => run(p.run));
   $("#header-actions").replaceChildren(...[p.controls ? p.controls() : null, runBtn].filter(Boolean));
 
-  if (cache[p.id]) p.render(cache[p.id], out);
-  else out.append(introCard(p));
-  page.append(out);
-  renderNav();
-  window.scrollTo({ top: 0 });
+  out.append(aboutCard(p), body);
+  if (cache[p.id]) show();
+  else if (running.has(p.id)) body.append(el("div", { class: "skeleton" }), el("div", { class: "skeleton tall" }));
+  else if (isDone(p) && p.fetch) run(p.fetch);       // done earlier: show the saved result
+  else if (p.auto && isUnlocked(p)) run(p.run);       // a step that only looks runs by itself
 }
 
 async function refreshStatus() {
   status = await api("/api/status");
-  // A step that was re-run clears the results of later steps on the server.
-  for (const p of PAGES) if (cache[p.id] && !isDone(p)) delete cache[p.id];
+  // Re-running a step clears the results of later steps on the server.
+  for (const p of STEPS) if (cache[p.id] && !isDone(p)) delete cache[p.id];
   if (!status.done.train) predictState = { options: null, form: null, result: null, actual: null };
-  renderNav();
+  renderTrack();
 }
+
+// ---------- keyboard ----------
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.target.closest && e.target.closest("input, select, textarea, [contenteditable]")) return;
+  const i = PAGES.indexOf(currentPage());
+  const next = PAGES[i + (e.key === "ArrowRight" ? 1 : -1)];
+  if (next && isUnlocked(next)) { e.preventDefault(); go(next.id); }
+});
 
 // ---------- theme ----------
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem("theme", theme);
-  document.querySelectorAll("[data-theme-choice]").forEach((b) => b.classList.toggle("on", b.dataset.themeChoice === theme));
+  const btn = $("#theme-toggle");
+  btn.replaceChildren(icon(theme === "dark" ? "sun" : "moon"));
+  btn.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+  btn.title = btn.getAttribute("aria-label");
   redrawCharts();
 }
-document.querySelectorAll("[data-theme-choice]").forEach((b) =>
-  b.addEventListener("click", () => setTheme(b.dataset.themeChoice)));
+$("#theme-toggle").addEventListener("click", () =>
+  setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 
-window.addEventListener("hashchange", renderPage);
+window.addEventListener("hashchange", () => renderPage());
 
 (async () => {
   setTheme(localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));

@@ -14,17 +14,26 @@ You need [uv](https://docs.astral.sh/uv/) installed. Then, in a terminal:
 git clone https://github.com/youssef-mhmd/census-income-ml
 cd census-income-ml
 uv sync
-uv run python scripts/download_data.py
 uv run uvicorn app.main:app
 ```
 
-Open http://localhost:8000 in your browser and run the steps in order from the sidebar.
+Open http://localhost:8000 in your browser.
 
 - `uv sync` installs Python packages into a local `.venv` folder.
-- `scripts/download_data.py` downloads the raw dataset from UCI into `data/raw/` (only needed once).
 - `uvicorn` starts the web app. Stop it with Ctrl+C.
+- The data is already loaded when the page opens. The first time the app starts, it downloads the two raw files from UCI into `data/raw/` (about 6 MB), then runs Step 1. After that it reads them from disk. The terminal shows `[data]` lines while this happens.
+- No internet on the first start? Run `uv run python scripts/download_data.py` later, or copy `adult.data` and `adult.test` into `data/raw/` yourself, then restart the app.
 
 If you already cloned it, run `git pull` and then `uv sync` to get the latest version.
+
+## Moving around the app
+
+- **Overview** is the first page. It shows where the records go (loaded, cleaned, trained on, tested, predicted correctly), the best model's scores and a table of the 7 steps. **Run all steps** runs Steps 2 to 6 in order, with Tuned or Quick training.
+- **The step track** across the top has one stage per step, grouped as data (1 to 4), model (5 and 6) and use (7). Each stage shows its key figure, such as `48,842 rows` or `F1 0.684`, so you can see how far the project has got at a glance. A stage that needs an earlier step says which one.
+- **The arrow keys** ← and → move to the previous or next step, and so do the links at the bottom of each page.
+- Steps that only look at the data (1, 2, 4 and 6) run by themselves when you open them. Steps 3 and 5 have options, so they wait for you to press Run.
+- Results stay after a page refresh. Running a step again clears the steps after it.
+- The button at the top right switches between light and dark.
 
 ## What to check in the web UI
 
@@ -35,8 +44,6 @@ If you already cloned it, run `git pull` and then `uv sync` to get the latest ve
 5. **Train the models:** pick the models and Tuned or Quick. Tuned tries several settings with 5-fold cross-validation and takes a minute or two; Quick takes a few seconds.
 6. **Evaluate the results:** test-set scores against a baseline, confusion matrices, ROC and threshold charts, what each model learned, results by group, and a written discussion.
 7. **Predict:** describe a person and see each model's probability, and what moved the prediction. "Fill with a real person" picks someone from the test set, so you can see if the models get them right.
-
-The light/dark switch is at the bottom of the sidebar.
 
 ## Results without the UI
 
@@ -58,7 +65,7 @@ The tests use a small set of made-up rows in the same format as the real files, 
 
 | Step | Code | API route |
 |---|---|---|
-| 1. Load the raw data | `src/step1_load.py` | `POST /api/load` |
+| 1. Load the raw data | `src/step1_load.py`, `src/download.py` | `POST /api/load` (runs at start) |
 | 2. Explore the raw data | `src/step2_explore_raw.py` | `GET /api/explore/raw` |
 | 3. Clean and preprocess | `src/step3_clean.py` | `POST /api/clean` |
 | 4. Explore the clean data | `src/step4_explore_clean.py` | `GET /api/explore/clean` |
@@ -66,8 +73,14 @@ The tests use a small set of made-up rows in the same format as the real files, 
 | 6. Evaluate the results | `src/step6_evaluate.py` | `GET /api/evaluate` |
 | 7. Web UI and Predict | `app/`, `src/step7_predict.py` | `POST /api/predict` |
 
-The web UI is plain HTML, CSS and JavaScript in `app/static/`, served by the FastAPI app in `app/main.py`. Each button calls one API route, and each route runs one step module.
+The web UI is plain HTML, CSS and JavaScript in `app/static/`, served by the FastAPI app in `app/main.py`. Each button calls one API route, and each route runs one step module. The finished steps also have a `GET` route, so the page can show their results again after a refresh.
+
+## Design
+
+The look follows [unslop](https://github.com/heydamir/unslop), a design guide by Damir Sokolovsky (@heydamir), licensed CC BY 4.0: one quiet grey palette, one teal accent used only for what matters, one icon set, a 4px spacing grid and one animation curve. The fonts are IBM Plex Sans and IBM Plex Mono (SIL Open Font License, in `app/static/fonts/`), served from the app so it works offline. How the design was chosen is in the build log.
 
 ## Dataset
+
+The raw files are not in the repo. The app downloads them on first start. The license lets you commit them with the citation below; if your team wants that, run `git add -f data/raw/adult.data data/raw/adult.test` and commit, and the app will skip the download.
 
 Adult (Census Income), UCI Machine Learning Repository, https://archive.ics.uci.edu/dataset/2/adult. Licensed CC BY 4.0. Citation: Becker, B. & Kohavi, R. (1996). Adult. UCI Machine Learning Repository.

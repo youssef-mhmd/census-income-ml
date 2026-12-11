@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from src.charts import ACCENT, BEFORE as CONTRAST, DIVERGING, NEUTRAL, style
+from src.charts import DIVERGING, NEUTRAL, PROBLEM as CONTRAST, style
 
 NUMERIC = ["age", "fnlwgt", "education_num", "capital_gain", "capital_loss", "hours_per_week"]
 TEXT = ["workclass", "education", "marital_status", "occupation", "relationship",
@@ -142,7 +142,9 @@ def chart_missing(df: pd.DataFrame) -> go.Figure:
 def chart_target_labels(df: pd.DataFrame) -> go.Figure:
     labels = df["income"].astype(str).value_counts()
     names = [f"\"{k}\"" for k in labels.index]  # quotes show the hidden spaces and dots
-    fig = go.Figure(go.Bar(x=names, y=labels.values, marker_color=ACCENT,
+    # Red marks the spellings with a trailing ".", the ones that need fixing
+    colors = [CONTRAST if k.strip().endswith(".") else NEUTRAL for k in labels.index]
+    fig = go.Figure(go.Bar(x=names, y=labels.values, marker_color=colors,
                            hovertemplate="%{x}: %{y:,} rows<extra></extra>"))
     return style(fig, "Target labels as written in the raw files")
 
@@ -150,7 +152,7 @@ def chart_target_labels(df: pd.DataFrame) -> go.Figure:
 def chart_numeric_histograms(df: pd.DataFrame) -> go.Figure:
     fig = make_subplots(rows=2, cols=3, subplot_titles=NUMERIC)
     for i, col in enumerate(NUMERIC):
-        fig.add_trace(go.Histogram(x=df[col], nbinsx=40, marker_color=ACCENT, name=col,
+        fig.add_trace(go.Histogram(x=df[col], nbinsx=40, marker_color=NEUTRAL, name=col,
                                    showlegend=False),
                       row=i // 3 + 1, col=i % 3 + 1)
     return style(fig, "Distributions of the numeric columns", height=520)
@@ -160,7 +162,7 @@ def chart_outliers(df: pd.DataFrame) -> go.Figure:
     fig = make_subplots(rows=1, cols=2, subplot_titles=["capital_gain", "hours_per_week"])
     fig.add_trace(go.Box(y=df["capital_gain"], name="capital_gain", marker_color=CONTRAST,
                          showlegend=False), row=1, col=1)
-    fig.add_trace(go.Box(y=df["hours_per_week"], name="hours_per_week", marker_color=ACCENT,
+    fig.add_trace(go.Box(y=df["hours_per_week"], name="hours_per_week", marker_color=NEUTRAL,
                          showlegend=False), row=1, col=2)
     return style(fig, "Outliers: the 99999 cap and extreme working hours", height=420)
 
@@ -168,7 +170,7 @@ def chart_outliers(df: pd.DataFrame) -> go.Figure:
 def chart_top_categories(df: pd.DataFrame, col: str, top: int = 10) -> go.Figure:
     counts = df[col].astype(str).value_counts().head(top)[::-1]
     names = [f"\"{k}\"" for k in counts.index]
-    colors = [CONTRAST if k.strip() == "?" else ACCENT for k in counts.index]
+    colors = [CONTRAST if k.strip() == "?" else NEUTRAL for k in counts.index]
     fig = go.Figure(go.Bar(x=counts.values, y=names, orientation="h", marker_color=colors,
                            hovertemplate="%{y}: %{x:,} rows<extra></extra>"))
     return style(fig, f"Top {top} values of {col}", height=400)

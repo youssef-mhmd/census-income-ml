@@ -30,7 +30,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 
-from src.charts import MODEL_COLORS, style
+from src.charts import ACCENT, MODEL_COLORS, NEUTRAL_SOFT, style
 from src.config import MODELS_DIR, RANDOM_STATE, TARGET
 from src.step3_clean import CleaningParams, build_preprocessor, split_data
 
@@ -172,9 +172,9 @@ def chart_overfit(trained: dict) -> go.Figure | None:
         names.append(MODELS[key]["name"])
         train.append(best["train_f1"])
         valid.append(best["cv_f1"])
-    fig.add_bar(x=names, y=train, name="On the folds it trained on", marker_color="#B9A8F0",
+    fig.add_bar(x=names, y=train, name="On the folds it trained on", marker_color=NEUTRAL_SOFT,
                 texttemplate="%{y:.3f}", textposition="outside")
-    fig.add_bar(x=names, y=valid, name="On the fold it did not see", marker_color="#6E56CF",
+    fig.add_bar(x=names, y=valid, name="On the fold it did not see", marker_color=ACCENT,
                 texttemplate="%{y:.3f}", textposition="outside")
     fig.update_yaxes(title="F1", range=[0, 1.1])
     return style(fig, "Seen vs unseen data (a big gap means overfitting)")

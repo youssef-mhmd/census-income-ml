@@ -1,38 +1,21 @@
 """Download the raw Adult (Census Income) files from the UCI repository.
 
-Run once from the project folder:
+The web app does this by itself the first time it starts, so this script is
+only needed if you want the files without starting the app:
 
     uv run python scripts/download_data.py
 
-The files are saved unchanged into data/raw/. Dataset license: CC BY 4.0
-(Becker, B. & Kohavi, R. (1996). Adult. UCI Machine Learning Repository).
+The files are saved unchanged into data/raw/.
 """
 import sys
-import urllib.request
 from pathlib import Path
 
-BASE_URL = "https://archive.ics.uci.edu/ml/machine-learning-databases/adult/"
-FILES = ["adult.data", "adult.test", "adult.names"]
-RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-
-def main() -> int:
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
-    for name in FILES:
-        target = RAW_DIR / name
-        if target.exists() and target.stat().st_size > 0:
-            print(f"Already there: {target.name}")
-            continue
-        print(f"Downloading {name} ...")
-        try:
-            urllib.request.urlretrieve(BASE_URL + name, target)
-        except Exception as error:  # network problems, blocked site, etc.
-            print(f"Could not download {name}: {error}")
-            return 1
-        print(f"  saved {target.stat().st_size:,} bytes")
-    print("Done. The raw files are in data/raw/.")
-    return 0
-
+from src.config import RAW_DIR  # noqa: E402
+from src.download import ensure_raw_data  # noqa: E402
 
 if __name__ == "__main__":
-    sys.exit(main())
+    ok = ensure_raw_data(RAW_DIR, include_names=True)
+    print("Done. The raw files are in data/raw/." if ok else "The raw files are still missing.")
+    sys.exit(0 if ok else 1)

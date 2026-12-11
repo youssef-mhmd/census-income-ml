@@ -3,50 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Census Income ML</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%236e56cf'/><path d='M9 22v-5M16 22V10M23 22v-8' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
+  <title>Census income</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f766e'/><path d='M8 11h16M8 16h11M8 21h7' stroke='white' stroke-width='2.5' stroke-linecap='round'/></svg>">
+  <link rel="preload" href="/static/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/plotly.min.js"></script>
 </head>
 <body>
-  <aside class="sidebar">
-    <div class="brand">
-      <span class="brand-mark">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 18v-4M12 18V6M18 18v-7"/></svg>
-      </span>
-      <div>
-        <div class="brand-name">Census Income ML</div>
-        <div class="brand-sub">Who earns more than $50K?</div>
+  <div class="chrome">
+    <header class="topbar">
+      <a class="wordmark" href="#overview" aria-label="Census income, overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h10M5 17h6"/></svg>
+        <span>Census income</span>
+      </a>
+      <span class="topbar-meta">UCI Adult data, 1994 US census</span>
+      <div class="topbar-actions">
+        <span class="keys" title="Use the arrow keys to move between steps"><kbd>←</kbd><kbd>→</kbd><span>to move between steps</span></span>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch to dark mode"></button>
       </div>
-    </div>
-
-    <div class="progress">
-      <div class="progress-row"><span>Progress</span><strong id="progress-text">0 of 7 steps</strong></div>
-      <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width: 0%"></div></div>
-    </div>
-
-    <nav id="nav" aria-label="Project steps"></nav>
-
-    <div class="theme-switch" role="group" aria-label="Color theme">
-      <button type="button" data-theme-choice="light">Light</button>
-      <button type="button" data-theme-choice="dark">Dark</button>
-    </div>
-  </aside>
+    </header>
+    <nav class="track" id="track" aria-label="Project steps"></nav>
+  </div>
 
   <main>
     <div class="container">
       <header class="page-header">
-        <div>
+        <div class="page-heading">
           <h1 id="page-title"></h1>
           <p id="page-desc"></p>
         </div>
         <div class="header-actions" id="header-actions"></div>
       </header>
       <div id="page"></div>
+      <nav class="pager" id="pager" aria-label="Previous and next step"></nav>
     </div>
   </main>
 
-  <div id="toast-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -20,7 +20,7 @@ import plotly.graph_objects as go
 from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score, precision_recall_curve,
                              precision_score, recall_score, roc_auc_score, roc_curve)
 
-from src.charts import ACCENT, AFTER, BEFORE, MODEL_COLORS, NEUTRAL, style
+from src.charts import ACCENT, MODEL_COLORS, NEUTRAL, NEUTRAL_SOFT, PROBLEM, style
 from src.step5_train import MODELS
 
 METRICS = [("accuracy", "Accuracy"), ("precision", "Precision"), ("recall", "Recall"),
@@ -182,7 +182,7 @@ def chart_metrics(results, baseline) -> go.Figure:
     fig = go.Figure()
     labels = [label for _, label in METRICS]
     fig.add_bar(x=labels, y=[baseline[k] for k, _ in METRICS], name=baseline["name"],
-                marker_color=NEUTRAL, texttemplate="%{y:.2f}", textposition="outside")
+                marker_color=NEUTRAL_SOFT, texttemplate="%{y:.2f}", textposition="outside")
     for r in results:
         fig.add_bar(x=labels, y=[r[k] for k, _ in METRICS], name=r["name"],
                     marker_color=MODEL_COLORS[r["name"]], texttemplate="%{y:.2f}", textposition="outside")
@@ -197,7 +197,7 @@ def chart_confusion(cm, name) -> go.Figure:
     text = [[f"{z[i][j]:,}<br>{share[i][j]:.1%}" for j in range(2)] for i in range(2)]
     fig = go.Figure(go.Heatmap(
         z=z, x=[f"Predicted {l}" for l in labels], y=[f"Actually {l}" for l in labels],
-        text=text, texttemplate="%{text}", colorscale=[[0, "rgba(110,86,207,0.06)"], [1, ACCENT]],
+        text=text, texttemplate="%{text}", colorscale=[[0, "rgba(26,149,131,0.06)"], [1, ACCENT]],
         showscale=False, hovertemplate="%{y}, %{x}: %{z:,}<extra></extra>"))
     fig.update_yaxes(autorange="reversed")
     return style(fig, f"Confusion matrix: {name}", height=340)
@@ -224,9 +224,9 @@ def chart_threshold(y_test, prob, name) -> go.Figure:
     t, p, r = thresholds[::step], precision[:-1][::step], recall[:-1][::step]
     f1 = 2 * p * r / np.clip(p + r, 1e-9, None)
     fig = go.Figure()
-    fig.add_scatter(x=t, y=p, mode="lines", name="Precision", line={"color": ACCENT, "width": 2.5})
-    fig.add_scatter(x=t, y=r, mode="lines", name="Recall", line={"color": AFTER, "width": 2.5})
-    fig.add_scatter(x=t, y=f1, mode="lines", name="F1", line={"color": "#F76B15", "width": 2, "dash": "dash"})
+    fig.add_scatter(x=t, y=p, mode="lines", name="Precision", line={"color": NEUTRAL, "width": 2})
+    fig.add_scatter(x=t, y=r, mode="lines", name="Recall", line={"color": NEUTRAL, "width": 2, "dash": "dot"})
+    fig.add_scatter(x=t, y=f1, mode="lines", name="F1", line={"color": ACCENT, "width": 2.5})
     fig.add_vline(x=0.5, line={"color": NEUTRAL, "dash": "dot"},
                   annotation_text="0.5, the threshold used", annotation_position="top right")
     fig.update_xaxes(title="Threshold: predict >50K when the probability is above this", range=[0, 1])
@@ -236,7 +236,7 @@ def chart_threshold(y_test, prob, name) -> go.Figure:
 
 def chart_importance(weights: pd.Series, n: int = 15) -> go.Figure:
     top = weights.sort_values(ascending=False).head(n)[::-1]
-    fig = go.Figure(go.Bar(x=top.values, y=top.index, orientation="h", marker_color=MODEL_COLORS["Random Forest"],
+    fig = go.Figure(go.Bar(x=top.values, y=top.index, orientation="h", marker_color=ACCENT,
                            hovertemplate="%{y}: %{x:.3f}<extra></extra>"))
     fig.update_xaxes(title="Importance (share of the forest's splits)")
     return style(fig, f"Random Forest: the {n} most important features", height=480)
@@ -247,7 +247,7 @@ def chart_coefficients(weights: pd.Series, n: int = 8) -> go.Figure:
     picked = pd.concat([ordered.head(n), ordered.tail(n)])
     fig = go.Figure(go.Bar(
         x=picked.values, y=picked.index, orientation="h",
-        marker_color=[BEFORE if v < 0 else MODEL_COLORS["Logistic Regression"] for v in picked.values],
+        marker_color=[PROBLEM if v < 0 else ACCENT for v in picked.values],
         hovertemplate="%{y}: %{x:.2f}<extra></extra>"))
     fig.update_xaxes(title="Weight (right pushes towards >50K, left towards <=50K)")
     return style(fig, "Logistic Regression: the strongest weights each way", height=480)
@@ -256,10 +256,10 @@ def chart_coefficients(weights: pd.Series, n: int = 8) -> go.Figure:
 def chart_groups(groups, name) -> go.Figure:
     labels = [f"{g['column']}: {g['group']}" for g in groups]
     fig = go.Figure()
-    fig.add_bar(x=labels, y=[g["actual_share"] for g in groups], name="Actually earn >50K", marker_color="#B9A8F0")
+    fig.add_bar(x=labels, y=[g["actual_share"] for g in groups], name="Actually earn >50K", marker_color=NEUTRAL_SOFT)
     fig.add_bar(x=labels, y=[g["predicted_share"] for g in groups], name="Predicted to earn >50K", marker_color=ACCENT)
     fig.add_scatter(x=labels, y=[g["recall"] for g in groups], name="Recall in the group", mode="markers",
-                    marker={"color": AFTER, "size": 11, "symbol": "diamond"})
+                    marker={"color": NEUTRAL, "size": 10, "symbol": "diamond"})
     fig.update_yaxes(tickformat=".0%", range=[0, 1.05])
     return style(fig, f"How {name} does for each group", height=420)
 

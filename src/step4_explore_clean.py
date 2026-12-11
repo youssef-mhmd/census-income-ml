@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from src.charts import ACCENT, AFTER, BEFORE, CLASS_COLORS, DIVERGING, style
+from src.charts import ACCENT, AFTER, BEFORE, CLASS_COLORS, DIVERGING, NEUTRAL, style
 from src.step2_explore_raw import DATA_COLUMNS, missing_counts
 from src.step3_clean import CleaningParams, NUMERIC
 
@@ -85,12 +85,14 @@ def chart_hours(raw: pd.DataFrame, clean_df: pd.DataFrame) -> go.Figure:
 
 def chart_rate(rate: pd.DataFrame, title: str, horizontal: bool = False) -> go.Figure:
     pct = (rate["rate"] * 100).round(1)
+    # The group with the highest share gets the ink color, the rest stay neutral
+    colors = [ACCENT if v == pct.max() else NEUTRAL for v in pct]
     hover = "%{customdata:,} people<br>%{" + ("x" if horizontal else "y") + ":.1f}% earn >50K<extra></extra>"
     if horizontal:
-        bar = go.Bar(x=pct, y=rate.index.astype(str), orientation="h", marker_color=ACCENT,
+        bar = go.Bar(x=pct, y=rate.index.astype(str), orientation="h", marker_color=colors,
                      customdata=rate["rows"], hovertemplate=hover)
     else:
-        bar = go.Bar(x=rate.index.astype(str), y=pct, marker_color=ACCENT,
+        bar = go.Bar(x=rate.index.astype(str), y=pct, marker_color=colors,
                      customdata=rate["rows"], hovertemplate=hover)
     fig = go.Figure(bar)
     if horizontal:

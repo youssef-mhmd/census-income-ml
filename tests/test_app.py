@@ -17,7 +17,7 @@ def client(raw_dir, tmp_path_factory):
 
 def test_home_page(client):
     r = client.get("/")
-    assert r.status_code == 200 and "Census Income ML" in r.text
+    assert r.status_code == 200 and "Census income" in r.text
 
 
 def test_step_order_enforced(client):
@@ -64,3 +64,18 @@ def test_cleaning_again_resets_training(client):
     done = client.get("/api/status").json()["done"]
     assert done["clean"] and not done["train"] and not done["evaluate"]
     assert client.get("/api/predict/options").status_code == 409
+
+
+def test_data_is_loaded_when_the_app_starts(raw_dir, monkeypatch):
+    # The startup step: the files are already there, so nothing is downloaded
+    # and Step 1 runs straight away.
+    from app import main
+    monkeypatch.setattr(config, "RAW_DIR", raw_dir)
+    for key in main.STATE:
+        monkeypatch.setitem(main.STATE, key, None)
+    assert main.autoload() is True
+    c = TestClient(main.app)
+    assert c.get("/api/status").json()["done"]["load"]
+    assert c.get("/api/load").json()["rows"] == 2220
+    assert c.get("/api/status").json()["facts"]["rows_loaded"] == 2220
+    assert c.get("/api/clean").status_code == 409  # not cleaned yet

@@ -173,12 +173,14 @@ See section 5.
 
 ## 5. Web UI design
 
-A single page web app that walks through the 7 steps in order. The user can run each step with a button and see its results right away.
+A single page web app that walks through the 7 steps in order. The data is already loaded when the page opens: on first start the app downloads the raw files, then runs Step 1.
 
 Layout:
 
-- A left sidebar listing the 7 steps, plus a Predict page. Each step shows a tick once it has been run. Steps are unlocked in order, so the flow matches the course workflow.
-- A main area that shows the current step: a short plain explanation at the top, a Run button, then its results.
+- An Overview page first: "where the records go" (rows loaded, after cleaning, used to train, kept to test, predicted correctly), the best model's scores, a table of the 7 steps with each one's result, and a Run all steps button.
+- A step track across the top, one stage per step, grouped as data (1 to 4), model (5, 6) and use (7). Each stage shows its key figure in monospace (for example `48,842 rows`, `11 problems`, `F1 0.684`), or which earlier step it needs. Steps unlock in order, so the flow matches the course workflow.
+- The arrow keys and Previous and Next links at the bottom move between pages.
+- Each step page: a plain heading and description, a short list of what the step does, the Run button and options on the right, then the results. Steps that only look at the data (1, 2, 4, 6) run by themselves when opened.
 
 Pages:
 
@@ -192,7 +194,9 @@ Pages:
 
 Style:
 
-- Clean and modern, with one accent color, light and dark mode, rounded cards and clear spacing.
+- Follows the unslop design guide (Damir Sokolovsky, CC BY 4.0): a quiet graphite palette, one ink-teal accent used only for what matters, one icon set at 16px, a 4px spacing grid, weights 400 to 600, one animation curve and one entrance animation.
+- IBM Plex Sans for text and IBM Plex Mono for figures, served locally. Light and dark mode.
+- Charts: one teal series for the thing that matters and grey for the rest, red only for problems.
 - No small label text above headings. Each page has a plain heading and a one-line description.
 - Interactive charts (hover to see values, zoom).
 
@@ -265,17 +269,16 @@ API routes (one per step, so each UI button calls exactly one step):
 
 ```
 uv sync
-uv run python scripts/download_data.py
 uv run uvicorn app.main:app
 ```
 
-Then open http://localhost:8000 in a browser. The download script only needs to run once.
+Then open http://localhost:8000 in a browser. The first start downloads the raw data; `uv run python scripts/download_data.py` does the same without starting the app.
 
 ## 9. Work split for 3 teammates
 
 Each member owns two steps end to end (the Python module and its page in the UI), so each can explain their part in depth. Everyone should still read and understand all steps before the presentation.
 
-- Member 1: Step 1 (load) and Step 2 (raw visualization), plus the app shell: sidebar, page layout and styles.
+- Member 1: Step 1 (load) and Step 2 (raw visualization), plus the app shell: overview page, step track, page layout and styles.
 - Member 2: Step 3 (cleaning and preprocessing) and Step 4 (visualization after cleaning), plus the cleaning report page.
 - Member 3: Step 5 (models) and Step 6 (evaluation and discussion), plus the Train, Results and Predict pages.
 

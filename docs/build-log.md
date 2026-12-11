@@ -263,3 +263,74 @@ uv run uvicorn app.main:app
 ```
 
 Open http://localhost:8000 and run all 7 steps in order. On the Train page, Quick mode is fastest for a first try; Tuned takes a minute or two. To fill in `docs/results.md` with the real numbers, run `uv run python scripts/run_all.py`.
+
+## Milestone 9: data already loaded, a new way to move around, and a design pass with unslop
+
+You asked for three things: use the unslop skill to clean up the design, have the data already loaded, and a different way to navigate the app.
+
+### What I ran and why
+
+- `git clone https://github.com/heydamir/unslop`: to read the skill. I read `SKILL.md` and its two reference files on the signs of generic AI design and the design tokens. I used it only as design guidance. It also has scripts that record videos of a page, and I did not run them.
+- `npm pack @fontsource/ibm-plex-sans@5 @fontsource/ibm-plex-mono@5`: to get the IBM Plex font files, which I copied into `app/static/fonts/` with their license (`OFL.txt`). Serving them from the app means the page looks the same offline.
+- `uv run pytest`: 46 tests pass (4 new ones for the download and the startup load).
+- A click-through of the page in a test browser (jsdom) against the app running on sample data: overview, arrow keys, every step, Run all steps, a page refresh, Predict, the theme switch and re-running Step 3. No errors.
+- I could not take screenshots here, so check the look in your own browser.
+
+### The data is loaded when the app starts
+
+- New `src/download.py`: `ensure_raw_data()` downloads `adult.data` and `adult.test` from UCI only if they are missing. It writes to a `.part` file first and renames it when complete, so a broken download never looks like a real file.
+- `app/main.py` runs `autoload()` when the server starts: download if needed, then Step 1. The terminal shows `[data]` lines. If there is no internet, the Overview page says how to get the files.
+- `scripts/download_data.py` still works for getting the files without starting the app.
+- `data/raw/` is now in `.gitignore`, so the downloaded files do not show up as changes. The README says how to commit them if your team wants that.
+- Results now survive a page refresh: each finished step has a `GET` route (`/api/load`, `/api/clean`, `/api/train`, and the existing ones), and `/api/status` returns each step's key figure.
+
+### The new navigation
+
+The old layout was a sidebar with the 7 steps. The new one:
+
+- **Overview page first.** "Where the records go" follows the rows through the project: loaded, left after cleaning, used to train, kept to test, predicted correctly. Below it, a table of the 7 steps with each one's result and status, and a short note on the question and the source. **Run all steps** runs Steps 2 to 6 in order with Tuned or Quick training, and the page updates as each step finishes.
+- **A step track across the top.** One stage per step, in three groups with a small gap between them: the data (1 to 4), the model (5 and 6) and using it (7). Each stage shows its number, a short name and its key figure in monospace, for example `48,842 rows`, `11 problems`, `F1 0.684`. This is the signature of the design: you see the whole project's state at a glance.
+- **Arrow keys** ← → move between pages (not while you are typing in a form), and Previous and Next links sit at the bottom of every page.
+- Steps that only look at the data (1, 2, 4 and 6) run by themselves when opened. Steps 3 and 5 have options, so they wait for Run.
+
+### The design pass
+
+unslop starts with an audit of the signs that make a design look generic, then a short direction, then passes in a fixed order.
+
+Signs I found in the old UI: a purple gradient logo with a coloured glow under it, a coloured icon tile on every "what this step does" card, sparkle icons on every insight, coloured chips everywhere, a different bright colour per chart series, icons in every button, bold 700 headings, and a fade animation on every block.
+
+The direction:
+
+- Product: a course project that takes the 1994 census from messy raw files to a model that predicts who earned more than $50K, showing every step to the examiner.
+- Character: methodical, exact, a little academic.
+- World: a statistics office, with printed census tables and ledgers.
+- Moments: the Overview's "where the records go", each page's main chart, the Results confusion matrix and ROC, and the Predict probability.
+- Signature: the record trail, the key figure of each step shown in the step track.
+
+The passes, in order:
+
+1. Spacing: every gap and padding is on a 4px grid.
+2. Colour: one graphite grey ramp for light and dark, three text shades, hairline borders, and one ink-teal accent (`#0f766e` light, `#4fb8a8` dark) used for the active step, the main button and the result that matters. No gradients or coloured shadows.
+3. Icons: one set at 16px with a 1.5 stroke, only where they carry meaning (the warning, the theme switch). Decorative icons are gone.
+4. Copy: sentence case, no trailing full stops on buttons, "Run step 3" and "Run again".
+5. Type: IBM Plex Sans at weights 400 to 600, IBM Plex Mono for figures with equal-width digits so numbers line up.
+6. Layout: the step track and Overview replace the sidebar; one main chart per row where a chart needs room.
+7. Details: corner sizes nest (8px for controls, 12px for cards), stat cards hold just a label, a number and a short note, coloured chips became quiet text tags, and the insight lists are numbered notes.
+8. Charts (`src/charts.py`): teal for the thing that matters, grey for the rest, red only for problems such as `?` values. Logistic Regression is grey and Random Forest is teal everywhere. Mono tick labels and hairline grid lines.
+9. Motion: one easing curve, short hover changes and a single entrance when a page opens. Nothing pulses.
+
+### Questions you may get
+
+- Why does the app download the data instead of shipping it? The UCI files are about 6 MB and the license asks for credit; downloading on first start keeps the repo small and always uses the original files. Committing them is allowed too.
+- Why do some steps run by themselves? They only read and chart the data, so running them changes nothing. Cleaning and training have choices, so they wait for you.
+- Why one accent colour? So the eye goes to what matters: the step you are on, the best model, the predicted-correct count. Everything else stays grey.
+
+### How to test this milestone
+
+```
+git pull
+uv sync
+uv run uvicorn app.main:app
+```
+
+Open http://localhost:8000. The first start downloads the data (watch the `[data]` lines in the terminal). On the Overview, pick Quick and press Run all steps, then move through the steps with the arrow keys. Refresh the page on any step and the results stay. Try the light and dark switch at the top right.

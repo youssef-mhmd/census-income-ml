@@ -6,6 +6,7 @@ Then open:      http://localhost:8000
 Each button in the UI calls exactly one API route below, and each route calls
 exactly one step module in src/. The app keeps results in memory while it runs.
 """
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -15,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from src.charts import to_json
 from src import config
+from src.download import ensure_raw_data, raw_files_present
 from src.step1_load import RawDataMissing, load_raw, summarize
 from src.step2_explore_raw import explore_raw
 from src.step3_clean import clean, save_clean
@@ -25,12 +27,16 @@ from src.step7_predict import example, form_options, predict
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-app = FastAPI(title="Census Income ML")
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Results of each step, kept in memory while the server runs.
+# Each value is None until its step runs.
 STATE: dict = {"raw": None, "explore_raw": None, "clean": None, "report": None, "params": None,
                  "explore_clean": None, "train": None, "evaluate": None, "predict": None}
+
+
+# The last response of the slow POST steps, so the page can show them again
+# after a refresh without re-running them.
+LAST: dict = {}
 
 
 def reset_after(key: str):
@@ -38,6 +44,7 @@ def reset_after(key: str):
     order = list(STATE)
     for later in order[order.index(key) + 1:]:
         STATE[later] = None
+        LAST.pop(later, None)
 
 
 def require(key: str, step_name: str):
@@ -50,6 +57,27 @@ def figures_json(figures: dict) -> dict:
     return {name: to_json(fig) for name, fig in figures.items()}
 
 
+def autoload() -> bool:
+    """Make the data ready before anyone opens the page: download the raw files
+    the first time, then run Step 1 so the dataset is already loaded."""
+    if not ensure_raw_data(config.RAW_DIR, log=lambda m: print(f"[data] {m}")):
+        print("[data] The raw files are missing. Run: uv run python scripts/download_data.py")
+        return False
+    STATE["raw"] = load_raw(config.RAW_DIR)
+    print(f"[data] Step 1 done: loaded {len(STATE['raw']):,} rows")
+    return True
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    autoload()
+    yield
+
+
+app = FastAPI(title="Census Income ML", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
 @app.get("/")
 def index():
     return FileResponse(STATIC_DIR / "index.html")
@@ -59,7 +87,7 @@ def index():
 def status():
     """Which steps have run, so the UI can tick them off and unlock the next."""
     return {
-        "raw_files_present": all((config.RAW_DIR / f).exists() for f in ["adult.data", "adult.test"]),
+        "raw_files_present": raw_files_present(config.RAW_DIR),
         "done": {
             "load": STATE["raw"] is not None,
             "explore_raw": STATE["explore_raw"] is not None,
@@ -70,6 +98,22 @@ def status():
             "predict": STATE["predict"] is not None,
         },
         "models": list(STATE["train"]["models"]) if STATE["train"] else [],
+        "facts": facts(),
+    }
+
+
+def facts() -> dict:
+    """The key figure of each finished step, for the navigation and the overview."""
+    train = STATE["train"]
+    return {
+        "rows_loaded": int(len(STATE["raw"])) if STATE["raw"] is not None else None,
+        "problems": STATE["explore_raw"],
+        "rows_clean": int(len(STATE["clean"])) if STATE["clean"] is not None else None,
+        "findings": STATE["explore_clean"],
+        "models": [s["name"] for s in train["summary"]] if train else [],
+        "train_rows": train["split"]["train_rows"] if train else None,
+        "test_rows": train["split"]["test_rows"] if train else None,
+        "best": STATE["evaluate"],
     }
 
 
@@ -84,12 +128,18 @@ def api_load():
     return summarize(STATE["raw"])
 
 
+@app.get("/api/load")
+def api_load_result():
+    """The data is loaded when the app starts; this shows what was loaded."""
+    return summarize(require("raw", "Load data"))
+
+
 # ----- Step 2 -----
 @app.get("/api/explore/raw")
 def api_explore_raw():
     raw = require("raw", "Load data")
     result = explore_raw(raw)
-    STATE["explore_raw"] = True
+    STATE["explore_raw"] = len(result["problems"])
     return {"problems": result["problems"], "figures": figures_json(result["figures"])}
 
 
@@ -108,7 +158,7 @@ def api_clean(options: CleanOptions):
     reset_after("explore_raw")
     STATE.update(clean=df, report=report, params=params)
     save_clean(df, config.PROCESSED_DIR)
-    return {
+    LAST["clean"] = {
         "missing_strategy": options.missing_strategy,
         "rows_before": int(len(raw)),
         "rows_after": int(len(df)),
@@ -117,6 +167,13 @@ def api_clean(options: CleanOptions):
         "preview_before": raw.head(5).astype(str).to_dict(orient="records"),
         "preview_after": df.head(5).round(3).astype(str).to_dict(orient="records"),
     }
+    return LAST["clean"]
+
+
+@app.get("/api/clean")
+def api_clean_result():
+    require("clean", "Clean")
+    return LAST["clean"]
 
 
 # ----- Step 4 -----
@@ -124,7 +181,7 @@ def api_clean(options: CleanOptions):
 def api_explore_clean():
     clean_df = require("clean", "Clean")
     result = explore_clean(STATE["raw"], clean_df, STATE["params"])
-    STATE["explore_clean"] = True
+    STATE["explore_clean"] = len(result["insights"])
     return {"comparison": result["comparison"], "insights": result["insights"],
             "figures": figures_json(result["figures"])}
 
@@ -146,9 +203,16 @@ def api_train(options: TrainOptions):
     STATE["train"] = trained
     paths = save_models(trained, STATE["params"], config.MODELS_DIR)
     figures = {"cv_results": chart_cv_results(trained), "overfit": chart_overfit(trained)}
-    return {"split": trained["split"], "summary": trained["summary"],
+    LAST["train"] = {"split": trained["split"], "summary": trained["summary"],
             "saved": [f"models/{p.name}" for p in paths],
             "figures": figures_json({k: f for k, f in figures.items() if f is not None})}
+    return LAST["train"]
+
+
+@app.get("/api/train")
+def api_train_result():
+    require("train", "Train the models")
+    return LAST["train"]
 
 
 # ----- Step 6 -----
@@ -156,7 +220,11 @@ def api_train(options: TrainOptions):
 def api_evaluate():
     trained = require("train", "Train the models")
     result = evaluate(trained)
-    STATE["evaluate"] = True
+    best = next(r for r in result["results"] if r["key"] == result["best"])
+    (tn, _), (_, tp) = result["confusion"][result["best"]]
+    STATE["evaluate"] = {"name": best["name"], "f1": best["f1"], "accuracy": best["accuracy"],
+                         "baseline_accuracy": result["baseline"]["accuracy"],
+                         "correct": int(tn + tp), "test_rows": result["test_rows"]}
     payload = {k: v for k, v in result.items() if k != "figures"}
     return {**payload, "figures": figures_json(result["figures"])}
 
